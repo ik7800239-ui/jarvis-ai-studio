@@ -1,0 +1,65 @@
+name: Publish APK to itch.io
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "GitHub Release tag containing the APK (empty = latest release)"
+        required: false
+        default: ""
+      itch_target:
+        description: "itch.io target (owner/project-slug)"
+        required: true
+        default: "ik7800239-ui/jarvis-ai"
+      channel:
+        description: "Wharf channel name"
+        required: true
+        default: "android"
+
+jobs:
+  push-to-itchio:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check ITCHIO_API_KEY secret
+        run: |
+          if [ -z "${{ secrets.ITCHIO_API_KEY }}" ]; then
+            echo "::error::ITCHIO_API_KEY repository secret is missing. Add it in Repo Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Download APK from GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.event.inputs.release_tag || github.event.release.tag_name }}"
+          mkdir -p artifacts
+          if [ -n "$TAG" ]; then
+            gh release download "$TAG" -R "${{ github.repository }}" -p "*.apk" -D artifacts
+            echo "RELEASE_VERSION=${TAG#v}" >> "$GITHUB_ENV"
+          else
+            LATEST_TAG=$(gh release view -R "${{ github.repository }}" --json tagName -q .tagName)
+            gh release download "$LATEST_TAG" -R "${{ github.repository }}" -p "*.apk" -D artifacts
+            echo "RELEASE_VERSION=${LATEST_TAG#v}" >> "$GITHUB_ENV"
+          fi
+          APK_FILE=$(ls artifacts/*.apk | head -n 1)
+          echo "APK_FILE=$APK_FILE" >> "$GITHUB_ENV"
+          ls -lh "$APK_FILE"
+
+      - name: Install itch.io butler
+        run: |
+          curl -sSL -o butler.zip "https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default"
+          unzip -q butler.zip -d butler-bin
+          chmod +x butler-bin/butler
+          ./butler-bin/butler --version
+
+      - name: Push APK to itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.ITCHIO_API_KEY }}
+        run: |
+          TARGET="${{ github.event.inputs.itch_target || 'ik7800239-ui/jarvis-ai' }}"
+          CHANNEL="${{ github.event.inputs.channel || 'android' }}"
+          ./butler-bin/butler push "$APK_FILE" "${TARGET}:${CHANNEL}" --userversion "${RELEASE_VERSION}"

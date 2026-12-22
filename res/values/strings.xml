@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">JARVIS AI</string>
+    <string name="accessibility_label">JARVIS Screen Automation</string>
+    <string name="accessibility_description">Enables JARVIS to assist across apps with screen reading, taps, swipes, text input, and call handling.</string>
+    <string name="notification_label">JARVIS Notification Bridge</string>
+</resources>

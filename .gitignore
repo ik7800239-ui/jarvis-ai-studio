@@ -1,0 +1,7 @@
+build/
+dist/
+*.apk
+*.idsig
+*.deb
+.DS_Store
+libs/onnxruntime-android-*.aar
