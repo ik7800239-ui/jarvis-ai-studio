@@ -1248,6 +1248,18 @@ public class StudioWebBridge {
     }
 
     @JavascriptInterface
+    public boolean openSponsorAd(String sourceTag) {
+        LevelPlayAdsManager am = act.getAdsManager();
+        if (am == null) {
+            toast("Ads engine not initialized yet.");
+            return false;
+        }
+        final boolean[] ok = {false};
+        act.runOnUiThread(() -> ok[0] = am.openSponsorAd(sourceTag == null ? "studio_card" : sourceTag));
+        return true;
+    }
+
+    @JavascriptInterface
     public void toggleAlwaysWatchScreen() {
         boolean next = !prefs.isAlwaysWatchScreen();
         prefs.setAlwaysWatchScreen(next);

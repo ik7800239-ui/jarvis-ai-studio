@@ -51,7 +51,7 @@ public class MainActivity extends Activity implements JarvisForegroundService.Ui
     private static final int REQ_ASSISTANT_ROLE = 105;
     private static final int REQ_PICK_CHAT_MEDIA = 106;
 
-    private static final int CURRENT_BUILD_VERSION = 64;
+    private static final int CURRENT_BUILD_VERSION = 65;
 
     private StudioPrefs prefs;
     private WebView webView;

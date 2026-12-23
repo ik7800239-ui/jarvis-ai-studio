@@ -708,16 +708,19 @@
         <button class="btn btn-fire" onclick="startRender()">🎬 Render 3D Video (MP4)</button>
       </div>
 
-      <!-- Optional Rewarded Ad Boost (Unity LevelPlay) -->
+      <!-- Optional Hybrid Rewarded + Sponsor Ad Boost (Unity LevelPlay + Monetag) -->
       <div class="card emerald">
         <div class="card-head">
-          <h2 class="card-title">🎁 Bonus HD Credits (LevelPlay)</h2>
+          <h2 class="card-title">🎁 Bonus HD Credits (Hybrid Ads)</h2>
           <span class="badge on" id="badgeBonusCredits">0 Credits</span>
         </div>
         <p class="card-sub">
-          Offline CineForge 3D rendering is always free. Watch an optional rewarded ad to unlock +1 Bonus HD Credit.
+          Offline CineForge 3D rendering is always free. Claim +1 Bonus HD Credit via LevelPlay Rewarded Video or Instant Monetag Partner Boost.
         </p>
-        <button class="btn btn-green" id="btnWatchRewarded" onclick="Auto2D.watchRewardedAd()">▶ Watch Ad for +1 Bonus Credit</button>
+        <div class="row2">
+          <button class="btn btn-green" id="btnWatchRewarded" onclick="Auto2D.watchRewardedAd()">▶ Watch Ad (+1 Credit)</button>
+          <button class="btn btn-cyan" style="min-height:42px;font-size:12px" onclick="Auto2D.openSponsorAd('cineforge_studio')">🌐 Partner Offer ↗</button>
+        </div>
       </div>
 
       <!-- Vault: Rendered Clips -->
@@ -761,6 +764,15 @@
           <div class="chips" style="margin-top:8px;margin-bottom:0">
             <button class="chip" onclick="renderChatVideoQuick()">🎬 Make 3D Video in Chat</button>
             <button class="chip" onclick="Auto2D.fetchJarvisBriefing('')">🎩 Daily Briefing</button>
+            <button class="chip" style="border-color:rgba(16,185,129,0.45);color:#6ee7b7" onclick="Auto2D.watchRewardedAd()">🎁 +1 Credit</button>
+          </div>
+          <div id="chatSponsorCard" style="margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(7,13,27,0.86);border:1px solid rgba(56,189,248,0.22);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div style="min-width:170px;flex:1">
+              <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.7px;color:#38bdf8;font-weight:800" id="chatSponsorTag">Sponsored Partner • Family-Safe</div>
+              <div style="font-size:12.5px;font-weight:700;color:#f1f5f9" id="chatSponsorTitle">Unlock +1 Cloud HD Boost &amp; Support JARVIS AI</div>
+              <div style="font-size:11px;color:#94a3b8" id="chatSponsorSub">LevelPlay Native + Monetag Direct Partner</div>
+            </div>
+            <button type="button" class="chip active" style="margin:0;white-space:nowrap" id="btnChatSponsorCta" onclick="Auto2D.openSponsorAd('chat_inline_card')">Open Offer ↗</button>
           </div>
         </div>
       </div>
@@ -1252,29 +1264,30 @@
         <button class="btn btn-cyan" style="margin-top:10px" onclick="saveAllSettings()">✅ Save Settings</button>
       </div>
 
-      <!-- Unity LevelPlay Monetization Card -->
+      <!-- Hybrid LevelPlay + Monetag Monetization Card -->
       <div class="card emerald">
         <div class="card-head">
-          <h2 class="card-title">📊 Unity LevelPlay Ads</h2>
+          <h2 class="card-title">📊 Hybrid Ads (LevelPlay + Monetag)</h2>
           <span class="badge on" id="badgeAdsSdk">LevelPlay 9.8.0</span>
         </div>
         <div id="adsStatusGrid" class="diag-grid"></div>
-        <div id="adsStatusMsg" style="font-size:11px;color:#93c5fd;margin:6px 0 8px;padding:6px 9px;border-radius:9px;background:#070d1b;border:1px solid rgba(148,163,184,.18)">Initializing LevelPlay...</div>
+        <div id="adsStatusMsg" style="font-size:11px;color:#93c5fd;margin:6px 0 8px;padding:6px 9px;border-radius:9px;background:#070d1b;border:1px solid rgba(148,163,184,.18)">Initializing LevelPlay + Hybrid Sponsor...</div>
         <div id="adsGaidRow" style="display:none;gap:6px;align-items:center;margin:0 0 8px">
           <input type="text" id="inAdsGaid" readonly placeholder="GAID" style="margin:0;flex:1;font-family:monospace;font-size:11px" />
           <button class="chip" onclick="copyAdsGaid()">📋 Copy GAID</button>
         </div>
         <div class="sw-row" style="margin-bottom:8px"><label>Test Suite / Inspector Mode</label><input type="checkbox" id="chkAdTestSuite" onchange="Auto2D.toggleAdsTestSuite()" /></div>
         <div class="row2" style="margin-bottom:8px">
-          <button class="btn btn-green" style="min-height:40px;font-size:11.5px" onclick="Auto2D.watchRewardedAd()">🎁 Rewarded</button>
+          <button class="btn btn-green" style="min-height:40px;font-size:11.5px" onclick="Auto2D.watchRewardedAd()">🎁 Hybrid Rewarded</button>
           <button class="btn btn-cyan" style="min-height:40px;font-size:11.5px" onclick="Auto2D.showInterstitialAd()">🎬 Interstitial</button>
         </div>
-        <div class="row2" style="margin-bottom:8px">
-          <button class="btn btn-dark" style="min-height:38px;font-size:11.5px" onclick="Auto2D.reloadAds()">🔄 Reload Ads</button>
-          <button class="btn btn-dark" style="min-height:38px;font-size:11.5px" onclick="Auto2D.launchAdInspector()">🔍 Inspector</button>
+        <div class="row3" style="margin-bottom:8px">
+          <button class="btn btn-dark" style="min-height:38px;font-size:11px" onclick="Auto2D.openSponsorAd('settings_test')">🌐 Sponsor</button>
+          <button class="btn btn-dark" style="min-height:38px;font-size:11px" onclick="Auto2D.reloadAds()">🔄 Reload</button>
+          <button class="btn btn-dark" style="min-height:38px;font-size:11px" onclick="Auto2D.launchAdInspector()">🔍 Inspector</button>
         </div>
         <div style="display:flex;gap:6px;align-items:center">
-          <input type="url" id="inSponsorAdUrl" placeholder="Optional Direct-Link Fallback URL (when 509 No Fill)" style="margin:0;flex:1;font-size:11.5px" />
+          <input type="url" id="inSponsorAdUrl" placeholder="Custom Direct-Link URL (blank = Monetag auto pool)" style="margin:0;flex:1;font-size:11.5px" />
           <button class="chip active" onclick="Auto2D.saveSponsorAdUrl(document.getElementById('inSponsorAdUrl').value.trim())">Save</button>
         </div>
       </div>
@@ -1934,12 +1947,22 @@ function renderAdsStatus(ad) {
   const grid = document.getElementById("adsStatusGrid");
   if (grid) {
     const cell = (lbl, ok, val) => `<div style="padding:7px 9px;border-radius:10px;border:1px solid ${ok ? "rgba(16,185,129,.35)" : "rgba(148,163,184,.2)"};background:#070d1b">${lbl}: <b style="color:${ok ? "#34d399" : "#94a3b8"}">${escHtml(val)}</b></div>`;
-    const banVal = ad.bannerLoaded ? "Loaded" : (ad.sponsorFallbackActive ? "Sponsor" : (ad.bannerErrCode ? ("Err " + ad.bannerErrCode) : "Standby"));
+    const banVal = ad.bannerLoaded ? "Loaded" : (ad.sponsorFallbackActive ? "Monetag Bar" : (ad.bannerErrCode ? ("Err " + ad.bannerErrCode) : "Standby"));
+    const natVal = ad.nativeReady ? "Native Live" : (ad.directLinksCount ? ("Hybrid (" + ad.directLinksCount + ")") : "Standby");
     grid.innerHTML =
       cell("SDK", !!ad.initialized, ad.initialized ? "Initialized" : "Pending") +
       cell("Banner", !!(ad.bannerLoaded || ad.sponsorFallbackActive), banVal) +
-      cell("Interstitial", !!ad.interstitialReady, ad.interstitialReady ? "Ready" : (ad.interstitialErrCode ? ("Err " + ad.interstitialErrCode) : "Loading")) +
-      cell("Rewarded", !!ad.rewardedReady, ad.rewardedReady ? "Ready" : (ad.rewardedErrCode ? ("Err " + ad.rewardedErrCode) : "Loading"));
+      cell("Interstitial", !!(ad.interstitialReady || ad.directLinksCount), ad.interstitialReady ? "Ready" : (ad.directLinksCount ? "Hybrid Ready" : ("Err " + ad.interstitialErrCode))) +
+      cell("Rewarded", !!(ad.rewardedReady || ad.directLinksCount), ad.rewardedReady ? "Ready" : (ad.directLinksCount ? "Hybrid Ready" : ("Err " + ad.rewardedErrCode))) +
+      cell("Native/Card", !!(ad.nativeReady || ad.directLinksCount), natVal);
+  }
+  const sTitle = document.getElementById("chatSponsorTitle");
+  const sSub = document.getElementById("chatSponsorSub");
+  const sCta = document.getElementById("btnChatSponsorCta");
+  if (sTitle && ad.nativeReady && ad.nativeTitle) {
+    sTitle.innerText = ad.nativeTitle;
+    if (sSub) sSub.innerText = ad.nativeBody || ad.nativeAdvertiser || "Sponsored Native Offer";
+    if (sCta) sCta.innerText = (ad.nativeCta || "Open Offer") + " ↗";
   }
   const msg = document.getElementById("adsStatusMsg");
   if (msg) msg.innerText = ad.status || "Initializing LevelPlay...";
