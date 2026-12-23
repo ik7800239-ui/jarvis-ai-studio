@@ -273,10 +273,18 @@ public class JarvisDynamicSkillEngine {
         }
     }
 
+    private static final String BUILTIN_GITHUB_INTELLIGENCE_PACK =
+        "\nPRE-INSTALLED EXPERT AGENT SKILLS (Distilled from obra/superpowers, OpenMontageInc/OpenMontage, remotion-skills, SkillsLLM/awesome-system-prompts & droidrun — active automatically without teaching):\n"
+        + "- [obra/superpowers • Plan-Execute-Verify]: Never guess or skip steps. Read screen/context/URL first, chain all tools to finish multi-step flows completely, and verify the real outcome before replying.\n"
+        + "- [OpenMontage + remotion-skills • Viral Video Director]: Never make repetitive flat slides. For any video/link copy request, write a 4-beat arc (Pattern-Interrupt Hook -> Core Twist -> Proof/Detail -> Payoff CTA) with rich English camera visual prompts per scene.\n"
+        + "- [droidrun • Resilient Android Screen Operator]: On external apps (Instagram/YouTube/Settings), observe UI hierarchy (`readScreen`), inspect scrollable lists/drawers, pick exact clickable nodes or coordinates, wait briefly for transitions, and verify state changes across turns.\n"
+        + "- [SkillsLLM + addyosmani • Link/Site/File Reverse Architect]: When given ANY YouTube link, webpage, short clip, or file snippet, dissect palette/typography/sections/transcript/story beats and clone or synthesize a superior working version.\n";
+
     public static String buildActiveSkillPromptSection(Context ctx) {
         JSONArray arr = loadAll(ctx);
-        if (arr.length() == 0) return "";
-        StringBuilder sb = new StringBuilder("\nLEARNED & HOT-INSTALLED USER SKILLS (Follow permanently across restarts & years):\n");
+        StringBuilder sb = new StringBuilder(BUILTIN_GITHUB_INTELLIGENCE_PACK);
+        if (arr.length() == 0) return sb.toString();
+        sb.append("\nLEARNED & HOT-INSTALLED USER SKILLS (Follow permanently across restarts & years):\n");
         int count = 0;
         for (int i = arr.length() - 1; i >= 0 && count < 40; i--) {
             JSONObject s = arr.optJSONObject(i);
@@ -295,7 +303,7 @@ public class JarvisDynamicSkillEngine {
             sb.append("\n");
             count++;
         }
-        return count > 0 ? sb.toString() : "";
+        return sb.toString();
     }
 
     public static JSONObject executeSkill(Context ctx, JSONObject skill) {

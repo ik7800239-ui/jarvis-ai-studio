@@ -1181,6 +1181,12 @@ public class GeminiLiveClient {
                             .put("open_ui", prop("BOOLEAN", "True to also bring JarvisOS UI to the foreground")),
                     new String[]{"prompt"}));
 
+            decls.put(decl("analyze_link",
+                    "Inspect any YouTube video URL, website link, or online page to extract title, description, transcript, design colors, and structure when the user asks to understand or recreate it.",
+                    new JSONObject()
+                            .put("url", prop("STRING", "Full http:// or https:// URL (YouTube, website, docs, etc.)")),
+                    new String[]{"url"}));
+
             decls.put(decl("antigravity_task",
                     "Talk directly with AntiGravity CLI (agy) by voice and get back the FULL verified response synchronously, run coding/debugging/file/project tasks across all projects, manage Google accounts, or auto-rebuild Jarvis APK.",
                     new JSONObject()

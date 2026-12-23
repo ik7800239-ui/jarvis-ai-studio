@@ -150,6 +150,20 @@ public class AiProviderClient {
         String userMsg,
         byte[] optionalJpeg
     ) {
+        List<byte[]> imgs = (optionalJpeg != null && optionalJpeg.length > 0)
+            ? Collections.singletonList(optionalJpeg)
+            : Collections.emptyList();
+        return generateChatReplyWithImages(ctx, prefs, systemPrompt, geminiHistory, userMsg, imgs);
+    }
+
+    public static ChatResult generateChatReplyWithImages(
+        Context ctx,
+        StudioPrefs prefs,
+        String systemPrompt,
+        List<JSONObject> geminiHistory,
+        String userMsg,
+        List<byte[]> optionalJpegs
+    ) {
         List<String> order = buildAttemptOrder(prefs);
         StringBuilder errs = new StringBuilder();
 
@@ -169,7 +183,7 @@ public class AiProviderClient {
                 List<String> pool = prefs.getReadyGeminiKeyPool();
                 if (pool.isEmpty() && !key.isEmpty()) pool = Collections.singletonList(key);
                 if (pool.isEmpty()) continue;
-                ChatResult gr = invokeGeminiWithPool(prefs, pool, model, systemPrompt, geminiHistory, userMsg, optionalJpeg, 15000);
+                ChatResult gr = invokeGeminiWithPool(prefs, pool, model, systemPrompt, geminiHistory, userMsg, optionalJpegs, 15000);
                 if (gr.ok) return gr;
                 if (errs.length() > 0) errs.append(" | ");
                 errs.append("gemini: ").append(gr.error);
@@ -183,7 +197,7 @@ public class AiProviderClient {
                 continue;
             }
 
-            ChatResult or = invokeOpenAiCompat(pid, baseUrl, key, model, systemPrompt, geminiHistory, userMsg, optionalJpeg, 16000);
+            ChatResult or = invokeOpenAiCompat(pid, baseUrl, key, model, systemPrompt, geminiHistory, userMsg, optionalJpegs, 16000);
             if (or.ok) return or;
             if (errs.length() > 0) errs.append(" | ");
             errs.append(pid).append(": ").append(or.error);
@@ -252,7 +266,7 @@ public class AiProviderClient {
         String sys,
         List<JSONObject> geminiHistory,
         String userMsg,
-        byte[] optionalJpeg,
+        List<byte[]> optionalJpegs,
         int timeoutMs
     ) {
         ChatResult out = new ChatResult();
@@ -272,10 +286,16 @@ public class AiProviderClient {
                 for (JSONObject h : geminiHistory) contents.put(h);
             }
             JSONArray userParts = new JSONArray().put(new JSONObject().put("text", userMsg));
-            if (optionalJpeg != null && optionalJpeg.length > 0) {
-                userParts.put(new JSONObject().put("inlineData", new JSONObject()
-                    .put("mimeType", "image/jpeg")
-                    .put("data", Base64.encodeToString(optionalJpeg, Base64.NO_WRAP))));
+            if (optionalJpegs != null) {
+                int count = 0;
+                for (byte[] jpg : optionalJpegs) {
+                    if (jpg != null && jpg.length > 0 && count < 4) {
+                        userParts.put(new JSONObject().put("inlineData", new JSONObject()
+                            .put("mimeType", "image/jpeg")
+                            .put("data", Base64.encodeToString(jpg, Base64.NO_WRAP))));
+                        count++;
+                    }
+                }
             }
             contents.put(new JSONObject().put("role", "user").put("parts", userParts));
             body.put("contents", contents);
@@ -342,7 +362,7 @@ public class AiProviderClient {
         String sys,
         List<JSONObject> geminiHistory,
         String userMsg,
-        byte[] optionalJpeg,
+        List<byte[]> optionalJpegs,
         int timeoutMs
     ) {
         ChatResult out = new ChatResult();
@@ -366,11 +386,19 @@ public class AiProviderClient {
                     if (!txt.isEmpty()) msgs.put(new JSONObject().put("role", role).put("content", txt));
                 }
             }
-            if (optionalJpeg != null && optionalJpeg.length > 0 && !"pollinations".equals(pid)) {
-                String dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(optionalJpeg, Base64.NO_WRAP);
-                msgs.put(new JSONObject().put("role", "user").put("content", new JSONArray()
-                    .put(new JSONObject().put("type", "image_url").put("image_url", new JSONObject().put("url", dataUrl)))
-                    .put(new JSONObject().put("type", "text").put("text", userMsg))));
+            boolean hasImgs = optionalJpegs != null && !optionalJpegs.isEmpty() && !"pollinations".equals(pid);
+            if (hasImgs) {
+                JSONArray contentArr = new JSONArray();
+                int count = 0;
+                for (byte[] jpg : optionalJpegs) {
+                    if (jpg != null && jpg.length > 0 && count < 4) {
+                        String dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(jpg, Base64.NO_WRAP);
+                        contentArr.put(new JSONObject().put("type", "image_url").put("image_url", new JSONObject().put("url", dataUrl)));
+                        count++;
+                    }
+                }
+                contentArr.put(new JSONObject().put("type", "text").put("text", userMsg));
+                msgs.put(new JSONObject().put("role", "user").put("content", contentArr));
             } else {
                 msgs.put(new JSONObject().put("role", "user").put("content", userMsg));
             }
@@ -433,12 +461,12 @@ public class AiProviderClient {
                 if (keys.isEmpty()) {
                     return res.put("success", false).put("error", "Gemini API Key खाली है");
                 }
-                cr = invokeGeminiWithPool(null, keys, model, "", Collections.emptyList(), "Reply only: OK", null, 15000);
+                cr = invokeGeminiWithPool(null, keys, model, "", Collections.emptyList(), "Reply only: OK", Collections.emptyList(), 15000);
             } else {
                 if (preset.requiresKey && apiKey.isEmpty()) {
                     return res.put("success", false).put("error", preset.id + " API Key खाली है");
                 }
-                cr = invokeOpenAiCompat(preset.id, baseUrl, apiKey, model, "", Collections.emptyList(), "Reply only: OK", null, 15000);
+                cr = invokeOpenAiCompat(preset.id, baseUrl, apiKey, model, "", Collections.emptyList(), "Reply only: OK", Collections.emptyList(), 15000);
             }
             res.put("success", cr.ok);
             res.put("provider", preset.id);

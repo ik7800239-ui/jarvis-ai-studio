@@ -742,6 +742,9 @@ public class StudioPrefs {
     public boolean isWakeWordEnabled() { return sp.getBoolean("jarvis_wake_enabled", false); }
     public void setWakeWordEnabled(boolean v) { sp.edit().putBoolean("jarvis_wake_enabled", v).apply(); }
 
+    public boolean isOrbAlwaysListening() { return sp.getBoolean("jarvis_orb_always_listen", true); }
+    public void setOrbAlwaysListening(boolean v) { sp.edit().putBoolean("jarvis_orb_always_listen", v).apply(); }
+
     public int getSpeechRatePct() { return sp.getInt("jarvis_speech_rate", 103); } // Crisp conversational Hindi cadence
     public void setSpeechRatePct(int v) { sp.edit().putInt("jarvis_speech_rate", Math.max(60, Math.min(140, v))).apply(); }
 

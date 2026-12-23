@@ -526,6 +526,13 @@
 
     <!-- PAGE 5: CLEAN HERO ORB SCREEN (Default Landing Tab) -->
     <section id="page-5" class="page active">
+      <div id="inlineMissingPermsCard" class="card" style="display:none;border-color:rgba(245,158,11,0.55);background:rgba(245,158,11,0.08);padding:10px 12px;margin-bottom:10px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <b style="font-size:12px;color:#fcd34d" id="inlineMissingPermsTitle">🔓 Pending Permissions — Tap karke Allow karo</b>
+          <button class="chip" style="padding:2px 8px;margin:0;font-size:10.5px" onclick="openPermManager()">All</button>
+        </div>
+        <div id="inlineMissingPermsList" class="chips" style="margin:0;gap:6px"></div>
+      </div>
       <div class="orb-hero-wrap">
         <div class="orb-status-pill">
           <span class="dot-live" id="heroLiveDot"></span>
@@ -552,6 +559,7 @@
             <button class="action-pill primary" onclick="openLiveCallUi(false, false)">🎙 Live Voice</button>
             <button class="action-pill" onclick="openLiveVideoCallUi(true)">📹 Video</button>
             <button class="action-pill" onclick="openDirectAgyVoiceCallUi()">🪐 AGY</button>
+            <button class="action-pill" id="btnOrbAlwaysListen" onclick="Auto2D.toggleOrbAlwaysListening();refreshState()">🎙️ Auto-Listen: ON</button>
           </div>
         </div>
 
@@ -741,8 +749,13 @@
           </div>
           <div class="chat-list" id="chatList"></div>
           <div id="chatProgRow" style="display:none;font-size:11.5px;color:#67e8f9;margin-bottom:6px"></div>
+          <div id="chatAttStrip" style="display:none;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;margin-bottom:6px;border-radius:10px;background:rgba(34,211,238,0.12);border:1px solid rgba(34,211,238,0.35);font-size:11.5px;color:#cffafe">
+            <span id="chatAttLabel">📎 Attached</span>
+            <button type="button" class="chip" style="padding:2px 8px;margin:0;font-size:10.5px" onclick="clearChatMediaUi()">✕</button>
+          </div>
           <div style="display:flex;gap:7px">
-            <input type="text" id="inChat" placeholder="Ask anything or type a command..." style="margin:0;flex:1" onkeydown="if(event.key==='Enter')sendChat()" />
+            <button type="button" class="btn btn-dark" title="Attach Video, Photo or File" style="width:44px;min-height:42px;padding:0;font-size:17px" onclick="Auto2D.pickChatMedia && Auto2D.pickChatMedia()">+</button>
+            <input type="text" id="inChat" placeholder="Ask, paste YT/site link, or attach video..." style="margin:0;flex:1" onkeydown="if(event.key==='Enter')sendChat()" />
             <button class="btn btn-cyan" style="width:76px;min-height:42px;font-size:12.5px" onclick="sendChat()">Send</button>
           </div>
           <div class="chips" style="margin-top:8px;margin-bottom:0">
@@ -1119,6 +1132,7 @@
             </select>
           </div>
         </div>
+        <div class="sw-row"><label>🎙️ Floating Orb Always Listening</label><input type="checkbox" id="chkOrbAlwaysListen" onchange="Auto2D.saveSettings(JSON.stringify({orbAlwaysListening:this.checked}))" /></div>
         <div class="sw-row"><label>Always-On Screen Watch</label><button class="chip" id="btnAlwaysWatchToggle" onclick="Auto2D.toggleAlwaysWatchScreen()">👁️ OFF</button></div>
         <div class="sw-row"><label>Auto-Speak Background Alerts</label><input type="checkbox" id="chkAutoSpeakAlerts" onchange="Auto2D.setAutoSpeakAlerts(this.checked)" /></div>
         <div class="sw-row"><label>Auto-Start Engine on Phone Boot</label><input type="checkbox" id="chkBootAutoStart" checked /></div>
@@ -1802,6 +1816,13 @@ function refreshState() {
   const rLbl = document.getElementById("lblRateVal");
   if (rLbl) rLbl.innerText = state.speechRatePct || 103;
   setChk("chkBootAutoStart", state.bootAutoStart !== false);
+  setChk("chkOrbAlwaysListen", state.orbAlwaysListening !== false);
+  const oalBtn = document.getElementById("btnOrbAlwaysListen");
+  if (oalBtn) {
+    const oOn = state.orbAlwaysListening !== false;
+    oalBtn.innerText = oOn ? "🎙️ Auto-Listen: ON" : "🎙️ Tap-Only Mic";
+    oalBtn.classList.toggle("primary", oOn);
+  }
   setChk("chkAutoTalkOnCall", !!state.autoTalkOnCall);
   setChk("chkAutoSpeakAlerts", !!state.autoSpeakAlerts);
   setChk("chkAutoAnswerCalls", state.autoAnswerCalls);
@@ -2351,12 +2372,45 @@ function sendOrbPrompt() {
   addBubble(true, txt);
   Auto2D.askAssistant(txt);
 }
+let hasPendingChatMedia = false;
+let pendingChatMediaLabel = "";
+window.onChatMediaAttached = function(info) {
+  const strip = document.getElementById("chatAttStrip");
+  const lbl = document.getElementById("chatAttLabel");
+  if (!info || !info.ok) {
+    hasPendingChatMedia = false;
+    pendingChatMediaLabel = "";
+    if (strip) strip.style.display = "none";
+    return;
+  }
+  hasPendingChatMedia = true;
+  const icon = info.kind === "video" ? "🎬" : (info.kind === "image" ? "🖼️" : "📄");
+  const extra = info.kind === "video"
+    ? ` (${info.durationSec || 0}s • ${info.frameCount || 0} frames)`
+    : (info.kind === "image" ? ` (${info.width || 0}x${info.height || 0})` : ` (${Math.max(1, Math.round((info.size || 0) / 1024))} KB)`);
+  pendingChatMediaLabel = icon + " " + (info.name || "attachment") + extra;
+  if (lbl) lbl.innerText = pendingChatMediaLabel;
+  if (strip) strip.style.display = "flex";
+};
+function clearChatMediaUi() {
+  hasPendingChatMedia = false;
+  pendingChatMediaLabel = "";
+  const strip = document.getElementById("chatAttStrip");
+  if (strip) strip.style.display = "none";
+  try { Auto2D.clearChatMedia && Auto2D.clearChatMedia(); } catch (e) {}
+}
 function sendChat() {
   const inp = document.getElementById("inChat");
-  const txt = (inp && inp.value.trim()) || "";
-  if (!txt) return;
+  let txt = (inp && inp.value.trim()) || "";
+  if (!txt && !hasPendingChatMedia) return;
+  if (!txt && hasPendingChatMedia) txt = "Isko samajh aur batao / iski tarah banao";
+  const shown = hasPendingChatMedia ? (txt + "\n" + pendingChatMediaLabel) : txt;
   inp.value = "";
-  addBubble(true, txt);
+  hasPendingChatMedia = false;
+  pendingChatMediaLabel = "";
+  const strip = document.getElementById("chatAttStrip");
+  if (strip) strip.style.display = "none";
+  addBubble(true, shown);
   const oldPend = document.getElementById("chatPendingBubble");
   if (oldPend) oldPend.remove();
   const pend = addBubble(false, "Thinking...");
@@ -2382,13 +2436,18 @@ window.onAssistantReply = function(res, ok) {
   }
   if (res && typeof res === "object") {
     if (res.edited && typeof refreshState === "function") refreshState();
-    if (res.renderNow && typeof startRender === "function") startRender();
+    if (res.renderNow) {
+      if (window.Auto2D && typeof Auto2D.renderForChat === "function") Auto2D.renderForChat("");
+      else if (typeof startRender === "function") startRender();
+    }
     if (res.runAutoPilotNow && window.Auto2D && typeof Auto2D.runAutoPilotNow === "function") Auto2D.runAutoPilotNow();
   }
 };
 function renderChatVideoQuick() {
-  const topic = document.getElementById("inChat")?.value.trim() || "Futuristic Neon Space";
+  const topic = document.getElementById("inChat")?.value.trim() || "Cyberpunk Neon AI Future";
   addBubble(true, "Generate 3D video: " + topic);
+  const oldPend = document.getElementById("chatPendingBubble");
+  if (oldPend) oldPend.remove();
   Auto2D.renderForChat(JSON.stringify({ title: topic, scenes: [{ badge: "SCENE 1", narration: topic, subtitle: topic }] }));
 }
 window.onChatRenderProgress = function(pct, msg) {
@@ -2399,7 +2458,28 @@ window.onChatVideoReady = function(res) {
   const row = document.getElementById("chatProgRow");
   if (row) row.style.display = "none";
   if (res && res.ok) {
-    addBubble(false, "✅ 3D Video Ready: " + (res.file || "CineForge3D.mp4"));
+    const vName = res.name || res.file || "CineForge3D.mp4";
+    const vEsc = escHtml(vName).replace(/'/g, "");
+    const list = document.getElementById("chatList");
+    if (list) {
+      const card = document.createElement("div");
+      card.className = "bubble bot";
+      card.style.maxWidth = "94%";
+      card.innerHTML =
+        `<div style="font-weight:700;font-size:12.5px;margin-bottom:6px;color:#67e8f9">🎬 ${escHtml(res.title || vName)} (${res.durationSec || 16}s • ${res.sizeKb || 0} KB)</div>` +
+        (res.videoUri
+          ? `<video controls playsinline preload="metadata" ${res.thumbUri ? `poster="${res.thumbUri}"` : ""} src="${escHtml(res.videoUri)}" style="width:100%;max-height:240px;border-radius:10px;background:#020617;margin-bottom:6px"></video>`
+          : (res.thumbUri ? `<img src="${res.thumbUri}" style="width:100%;max-height:180px;object-fit:cover;border-radius:10px;margin-bottom:6px"/>` : "")) +
+        `<div style="display:flex;flex-wrap:wrap;gap:6px">` +
+          `<button class="chip active" onclick="Auto2D.playVaultVideo('${vEsc}')">▶ Fullscreen Play</button>` +
+          `<button class="chip" onclick="uploadVault('${vEsc}','youtube')">▶ YouTube</button>` +
+          `<button class="chip" onclick="uploadVault('${vEsc}','instagram')">📸 IG Auto</button>` +
+        `</div>`;
+      list.appendChild(card);
+      list.scrollTop = list.scrollHeight;
+    } else {
+      addBubble(false, "✅ 3D Video Ready: " + vName);
+    }
     refreshState();
   } else {
     addBubble(false, "❌ Video Error: " + ((res && res.error) || "Unknown error"));
@@ -2521,24 +2601,46 @@ window.onJarvisCameraFrame = function(dataUri, active, front) {
 };
 
 /* ====== PERMISSIONS CHECKLIST ====== */
+function getPermissionRows(p) {
+  return [
+    { short: "🎤 Mic", name: "🎤 Microphone (Live Call & Always-Listen)", ok: !!p.mic, act: "Auto2D.grantAllRuntimePerms()", btn: "Allow" },
+    { short: "🫧 Orb Overlay", name: "🫧 Floating Orb Overlay", ok: !!p.overlay, act: "Auto2D.openOverlaySettings()", btn: "Enable" },
+    { short: "👆 Accessibility", name: "👆 Accessibility (Screen Automation)", ok: !!p.accessibility, act: "Auto2D.openAccessibilitySettings()", btn: "Enable" },
+    { short: "📷 Camera", name: "📷 Camera (Video Call)", ok: !!p.camera, act: "Auto2D.grantAllRuntimePerms()", btn: "Allow" },
+    { short: "☎️ Phone", name: "☎️ Phone & Contacts", ok: !!p.phone && !!p.contacts, act: "Auto2D.grantAllRuntimePerms()", btn: "Allow" },
+    { short: "🔔 Notifs", name: "🔔 Notifications", ok: !!p.notif, act: "Auto2D.grantAllRuntimePerms()", btn: "Allow" },
+    { short: "📊 Usage Access", name: "📊 Usage Access (Paytm Auto-Shield Restore)", ok: !!p.usageAccess, act: "Auto2D.openUsageAccessSettings()", btn: "Allow" },
+    { short: "📁 All Files", name: "📁 All Files Access", ok: !!p.allFiles, act: "Auto2D.openAllFilesPermission()", btn: "Allow" },
+    { short: "🔋 Battery", name: "🔋 Battery Unrestricted", ok: !!p.battery, act: "Auto2D.openBatteryUnrestrictedSettings()", btn: "Set" },
+    { short: "🤖 Assistant", name: "🤖 Side Power Assistant", ok: !!p.assistant, act: "Auto2D.openSideButtonAssistantSetup()", btn: "Set" },
+    { short: "🔕 Notif Listener", name: "🔕 Notification Read/Reply", ok: !!p.notifListener, act: "Auto2D.openNotifListenerSettings()", btn: "Enable" },
+    { short: "⚙️ Write Settings", name: "⚙️ System Settings Control (Brightness/Timeout)", ok: !!p.writeSettings, act: "Auto2D.openWriteSettingsPermission()", btn: "Allow" }
+  ];
+}
 function renderPermissionGate() {
   const p = state.perms || {};
+  const rows = getPermissionRows(p);
+  const missing = rows.filter(r => !r.ok);
+
+  // Always show pending missing permissions saamne inline card par tap-to-open Settings!
+  const inlineCard = document.getElementById("inlineMissingPermsCard");
+  const inlineList = document.getElementById("inlineMissingPermsList");
+  if (inlineCard && inlineList) {
+    if (missing.length > 0) {
+      inlineCard.style.display = "block";
+      document.getElementById("inlineMissingPermsTitle").innerText = `🔓 ${missing.length} Permission Pending — Tap karke Allow karo`;
+      inlineList.innerHTML = missing.map(r =>
+        `<button class="chip active" style="border-color:rgba(248,113,113,0.65);background:rgba(239,68,68,0.16);color:#fecaca;margin:0" onclick="${r.act}">${r.short} →</button>`
+      ).join("");
+    } else {
+      inlineCard.style.display = "none";
+    }
+  }
+
   const gate = document.getElementById("permGateOverlay");
   const dismissed = permDismissedOnce || sessionStorage.getItem("jarvisPermClosed") === "1";
   const open = manualPermOpen || (!p.allGranted && !dismissed);
   if (gate) gate.classList.toggle("open", open);
-  const rows = [
-    { name: "🎤 Microphone (Live Call & Wake Word)", ok: !!p.mic, act: "Auto2D.grantAllRuntimePerms()", btn: "Allow" },
-    { name: "📷 Camera (Video Call)", ok: !!p.camera, act: "Auto2D.grantAllRuntimePerms()", btn: "Allow" },
-    { name: "☎️ Phone & Contacts", ok: !!p.phone && !!p.contacts, act: "Auto2D.grantAllRuntimePerms()", btn: "Allow" },
-    { name: "🔔 Notifications", ok: !!p.notif, act: "Auto2D.grantAllRuntimePerms()", btn: "Allow" },
-    { name: "🫧 Floating Orb Overlay", ok: !!p.overlay, act: "Auto2D.openOverlaySettings()", btn: "Enable" },
-    { name: "👆 Accessibility (Screen Automation)", ok: !!p.accessibility, act: "Auto2D.openAccessibilitySettings()", btn: "Enable" },
-    { name: "📊 Usage Access (Paytm Auto-Shield Restore)", ok: !!p.usageAccess, act: "Auto2D.openUsageAccessSettings()", btn: "Allow" },
-    { name: "🤖 Side Power Assistant", ok: !!p.assistant, act: "Auto2D.openSideButtonAssistantSetup()", btn: "Set" },
-    { name: "🔋 Battery Unrestricted", ok: !!p.battery, act: "Auto2D.openBatteryUnrestrictedSettings()", btn: "Set" },
-    { name: "📁 All Files Access", ok: !!p.allFiles, act: "Auto2D.openAllFilesPermission()", btn: "Allow" }
-  ];
   const box = document.getElementById("permChecklistBox");
   if (box) {
     box.innerHTML = rows.map(r =>

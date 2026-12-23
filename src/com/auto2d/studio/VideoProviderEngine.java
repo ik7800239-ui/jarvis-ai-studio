@@ -221,14 +221,19 @@ public class VideoProviderEngine {
         String basePrompt = sanitizePrompt(script.title);
         for (int i = 0; i < Math.min(4, script.scenes.size()); i++) {
             StoryScript.Scene sc = script.scenes.get(i);
-            String sceneHint = sanitizePrompt(sc.subtitle + " " + sc.narration);
-            String q = basePrompt + ", " + sceneHint + ", 3d isometric octane render cinematic, no text";
-            if (q.length() > 190) q = q.substring(0, 190);
+            String sceneHint = (sc.visualPrompt != null && !sc.visualPrompt.trim().isEmpty())
+                ? sanitizePrompt(sc.visualPrompt)
+                : sanitizePrompt(sc.subtitle + " " + sc.narration);
+            String q = sceneHint.isEmpty() ? (basePrompt + ", cinematic 3d shot") : sceneHint;
+            if (!basePrompt.isEmpty() && !q.toLowerCase(Locale.US).contains(basePrompt.toLowerCase(Locale.US))) {
+                q = basePrompt + ", " + q;
+            }
+            q += ", cinematic 3d lighting volumetric depth unreal engine, no text";
+            if (q.length() > 210) q = q.substring(0, 210);
             try {
                 String url = "https://image.pollinations.ai/prompt/" + URLEncoder.encode(q, "UTF-8")
-                    + "?width=" + w + "&height=" + h + "&nologo=true&seed=" + (1000 + i * 77 + (int)(System.currentTimeMillis() % 999));
-                // Fail-fast 6.5s timeout; abort immediately if scene 0 fails (e.g. HTTP 503/402)
-                byte[] bytes = HttpJson.downloadBytes(url, null, 6500, 6_000_000);
+                    + "?width=" + w + "&height=" + h + "&model=flux&nologo=true&seed=" + (1000 + i * 77 + (int) (System.currentTimeMillis() % 999));
+                byte[] bytes = HttpJson.downloadBytes(url, null, 14000, 6_000_000);
                 if (bytes != null && bytes.length > 2048) {
                     Bitmap bmp = decodeScaledBitmap(bytes, w, h);
                     if (bmp != null) {
@@ -238,7 +243,6 @@ public class VideoProviderEngine {
                     }
                 }
             } catch (Exception ignored) {}
-            if (i == 0 && loaded == 0) return false;
         }
         return loaded > 0;
     }

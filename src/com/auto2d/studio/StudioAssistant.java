@@ -121,11 +121,13 @@ public class StudioAssistant {
     }
 
     private static ChatOutcome askInternal(Context ctx, StudioPrefs prefs, StoryScript currentScript, String userMsg) {
+        List<byte[]> attachedFrames = new java.util.ArrayList<>();
+        String enrichedUserMsg = MediaLinkAnalyzer.enrichChatPrompt(userMsg, attachedFrames);
         String lowRaw = userMsg == null ? "" : userMsg.trim().toLowerCase(Locale.US);
         if (lowRaw.startsWith("@coder") || lowRaw.startsWith("/coder")
                 || lowRaw.contains("jarvis os") || lowRaw.contains("jarvisos")
                 || lowRaw.contains("coder app") || lowRaw.contains("जार्विस ओएस")) {
-            String cleanCoder = userMsg.replaceFirst("(?i)^(@coder|/coder)\\s*", "").trim();
+            String cleanCoder = enrichedUserMsg.replaceFirst("(?i)^(@coder|/coder)\\s*", "").trim();
             boolean wantsOpen = lowRaw.contains("khol") || lowRaw.contains("open") || lowRaw.contains("dikhao") || lowRaw.contains("screen");
             ChatOutcome out = new ChatOutcome();
             try {
@@ -184,33 +186,48 @@ public class StudioAssistant {
             return out;
         }
 
-        // Fast-path unambiguous instant phone/API/media actions (<50ms without LLM latency)
-        ChatOutcome fastInstant = tryInstantFastAction(ctx, userMsg, lowRaw);
-        if (fastInstant != null) {
-            return fastInstant;
-        }
+        boolean hasLinkOrMedia = !attachedFrames.isEmpty()
+                || lowRaw.contains("http://") || lowRaw.contains("https://")
+                || !enrichedUserMsg.equals(userMsg == null ? "" : userMsg.trim());
 
-        // Check if local device intent matches directly before remote AI calls
-        if (!AiProviderClient.hasAnyRemoteProvider(prefs)) {
-            ChatOutcome localPre = tryLocalDeviceAction(ctx, userMsg, lowRaw);
-            if (localPre != null) return localPre;
+        // Fast-path unambiguous instant phone/API/media actions (<50ms without LLM latency)
+        if (!hasLinkOrMedia) {
+            ChatOutcome fastInstant = tryInstantFastAction(ctx, userMsg, lowRaw);
+            if (fastInstant != null) {
+                return fastInstant;
+            }
+            if (!AiProviderClient.hasAnyRemoteProvider(prefs)) {
+                ChatOutcome localPre = tryLocalDeviceAction(ctx, userMsg, lowRaw);
+                if (localPre != null) return localPre;
+            }
         }
 
         try {
             String sys = buildSystemPrompt(ctx, prefs, currentScript, userMsg);
-            byte[] assistShot = JarvisForegroundService.getLatestCameraJpeg();
-            if (assistShot == null) {
-                assistShot = JarvisForegroundService.getRecentAssistScreenshot(20000L);
+            if (attachedFrames.isEmpty()) {
+                byte[] assistShot = JarvisForegroundService.getLatestCameraJpeg();
+                if (assistShot == null) {
+                    assistShot = JarvisForegroundService.getRecentAssistScreenshot(20000L);
+                }
+                if (assistShot == null && prefs.isAlwaysWatchScreen() && !prefs.isBankSafePaused()) {
+                    assistShot = JarvisForegroundService.grabLiveScreenJpeg(640, 56);
+                }
+                if (assistShot != null && assistShot.length > 0) attachedFrames.add(assistShot);
             }
-            if (assistShot == null && prefs.isAlwaysWatchScreen() && !prefs.isBankSafePaused()) {
-                assistShot = JarvisForegroundService.grabLiveScreenJpeg(640, 56);
-            }
-            AiProviderClient.ChatResult cr = AiProviderClient.generateChatReply(
-                ctx, prefs, sys, getHistoryListSnapshot(ctx), userMsg, assistShot
+            AiProviderClient.ChatResult cr = AiProviderClient.generateChatReplyWithImages(
+                ctx, prefs, sys, getHistoryListSnapshot(ctx), enrichedUserMsg, attachedFrames
             );
             if (!cr.ok || cr.text == null || cr.text.trim().isEmpty()) {
-                ChatOutcome localAct = tryLocalDeviceAction(ctx, userMsg, lowRaw);
-                if (localAct != null) return localAct;
+                if (!hasLinkOrMedia) {
+                    ChatOutcome localAct = tryLocalDeviceAction(ctx, userMsg, lowRaw);
+                    if (localAct != null) return localAct;
+                } else if (!enrichedUserMsg.equals(userMsg == null ? "" : userMsg.trim())) {
+                    ChatOutcome linkOut = new ChatOutcome();
+                    linkOut.executedCmds = "analyze_link";
+                    linkOut.replyText = "🔍 Maine link / attachment padh liya hai (AI provider reply timeout/error):\n\n"
+                            + (enrichedUserMsg.length() > 1400 ? enrichedUserMsg.substring(0, 1400) : enrichedUserMsg);
+                    return linkOut;
+                }
                 ChatOutcome fb = handleLocalFallback(ctx, prefs, currentScript, userMsg);
                 if (cr.error != null && !cr.error.isEmpty()) {
                     fb.replyText = "(AI Provider fallback: " + cr.error + ")\n" + fb.replyText;
@@ -266,6 +283,7 @@ public class StudioAssistant {
             + "- Phone Call + Spoken Message: {\"tool\":\"place_phone_call\",\"target\":\"name or number\",\"message\":\"optional scripted message to speak on pickup\"}\n"
             + "- WhatsApp / SMS Messaging: {\"tool\":\"send_message\",\"target\":\"name or number\",\"message\":\"exact message text\",\"platform\":\"whatsapp|sms|auto\"}\n"
             + "- AntiGravity Coding / Multi-Account / Auto-Switch: {\"tool\":\"antigravity_task\",\"action\":\"run|enable_or_login|add_account|switch_account|list_accounts|status\",\"prompt\":\"...\",\"account\":\"optional email\",\"agent\":\"coder\",\"auto_rebuild_apk\":false}\n"
+            + "- Smart URL / Video / Website / Clip Analysis: {\"tool\":\"analyze_link\",\"url\":\"https://...\"} — When the user drops ANY YouTube/video link, website link, short video clip, photo, or small file snippet (auto-analyzed context + keyframes appear in the user message) and says 'iski tarah bana' / 'copy this', study its transcript/palette/headings/frames deeply! If they want a video/reel remake, output set_config + render_chat (<studio_cmd>) adapted faithfully in style, duration, aspect & beats. If they want a website/app/code clone, forward the complete extracted blueprint & colors to jarvis_os_task!\n"
             + "- JarvisOS Separate Coder App Link (for heavy coding, repo builds, terminal tasks in JarvisOS): {\"tool\":\"jarvis_os_task\",\"prompt\":\"...\",\"cwd\":\"optional workspace\",\"open_ui\":false}\n"
             + "- Connected Google Workspace & Remote MCP Tools (Drive, Gmail, Calendar, Notion, Linear, Figma, Canva, GitHub, etc.): {\"tool\":\"god_tool\",\"tool_name\":\"jarvis_google_workspace|jarvis_mcp_connector\",\"args\":{...}}\n"
             + (prefs.isGoogleWorkspaceConnected() ? ("  [Connected Google Account: " + prefs.getGoogleEmail() + " — Drive, Gmail & Calendar active!]\n") : "")
@@ -418,6 +436,7 @@ public class StudioAssistant {
                         sc.optString("badge", "SCENE " + (i + 1)),
                         narr,
                         sc.optString("subtitle", narr),
+                        sc.optString("visual", ""),
                         i
                     ));
                 }
@@ -646,8 +665,10 @@ public class StudioAssistant {
             out.replyText = (changes.length() > 0 ? changes + "\n" : "")
                 + "ठीक है! अभी Auto-Pilot चलाकर वीडियो बनाकर सीधे अपलोड कर रहा हूँ...";
         } else if (wantsVideo && wantsMake && !wantsVaultLatest && campDays == 0 && explicitDate == null && dateOffset < 0) {
-            StoryScript nextSc = StoryScript.fromSavedOrBank(prefs);
-            if (!low.contains("trend") && !low.contains("ट्रेंड")) {
+            String cleanTopic = msg.replaceAll("(?i)(video|reel|film|bana(?:o|na)?|make|create|bhej(?:o)?|send|bhai|bro|jarvis|वीडियो|बनाओ|भेजो)", " ")
+                    .replaceAll("\\s+", " ").trim();
+            StoryScript nextSc = StoryScript.generateForContentFormat(prefs, prefs.getContentFormat(), cleanTopic);
+            if (nextSc.scenes.size() < 4 && !low.contains("trend") && !low.contains("ट्रेंड")) {
                 int idx = prefs.nextEpisodeIndex(StoryScript.bankCount());
                 nextSc = StoryScript.fromBank(idx, prefs.getLang(), prefs.getTheme(),
                     prefs.getAspect(), prefs.getBgm(), prefs.getDurationSec());
@@ -657,7 +678,7 @@ public class StudioAssistant {
             out.triggerRender = true;
             out.updatedScript = nextSc;
             out.replyText = (changes.length() > 0 ? changes + "\n" : "")
-                + "बढ़िया! **" + nextSc.title + "** (" + nextSc.durationSec + "s) को रेंडर करके यहीं चैट में भेज रहा हूँ...";
+                + "बढ़िया! **" + nextSc.title + "** (" + nextSc.durationSec + "s) का नया 4-सीन AI वीडियो रेंडर करके यहीं चैट में भेज रहा हूँ...";
         } else if (changes.length() > 0) {
             out.editedApp = true;
             cur.theme = prefs.getTheme();

@@ -52,12 +52,18 @@ public class StoryScript {
         public String badge;
         public String narration;
         public String subtitle;
+        public String visualPrompt = "";
         public int mood;
 
         public Scene(String badge, String narration, String subtitle, int mood) {
+            this(badge, narration, subtitle, "", mood);
+        }
+
+        public Scene(String badge, String narration, String subtitle, String visualPrompt, int mood) {
             this.badge = badge;
             this.narration = narration;
             this.subtitle = subtitle;
+            this.visualPrompt = visualPrompt == null ? "" : visualPrompt;
             this.mood = mood;
         }
     }
@@ -91,7 +97,8 @@ public class StoryScript {
                 arr.put(new JSONObject()
                     .put("badge", sc.badge)
                     .put("narration", sc.narration)
-                    .put("subtitle", sc.subtitle));
+                    .put("subtitle", sc.subtitle)
+                    .put("visual", sc.visualPrompt == null ? "" : sc.visualPrompt));
             }
             obj.put("scenes", arr);
             return obj.toString();
@@ -130,6 +137,7 @@ public class StoryScript {
                 sc.optString("badge", "SCENE " + (i + 1)),
                 narr,
                 sc.optString("subtitle", narr),
+                sc.optString("visual", ""),
                 i
             ));
         }
@@ -283,13 +291,15 @@ public class StoryScript {
 
     public static StoryScript generateWithGeminiTopic(StudioPrefs prefs, String topic, int theme) {
         try {
-            String langName = "en".equals(prefs.getLang()) ? "English" : "Hindi (Devanagari script)";
-            int wordsPerScene = Math.max(10, Math.min(24, prefs.getDurationSec() / 2));
-            String prompt = "Create a crisp 4-scene short 3D/2D animated viral reel script in " + langName
-                + " (~" + prefs.getDurationSec() + " seconds total, ~" + wordsPerScene + " words per scene) about: " + topic
-                + ". Return STRICT JSON only: "
-                + "{\"title\":\"short catchy title\",\"scenes\":[{\"badge\":\"SCENE 1\",\"narration\":\"spoken line\",\"subtitle\":\"short overlay text\"}]} "
-                + "with exactly 4 scenes.";
+            String langName = "en".equals(prefs.getLang()) ? "English" : "Hindi / natural Hinglish (spoken cleanly, Devanagari or crisp Roman Hindi)";
+            int wordsPerScene = Math.max(12, Math.min(26, prefs.getDurationSec() / 2));
+            String prompt = "You are a top viral Shorts/Reels director inspired by OpenMontage storytelling. "
+                + "Write a completely original, high-retention 4-scene cinematic video script in " + langName
+                + " (~" + prefs.getDurationSec() + " seconds total, ~" + wordsPerScene + " words per scene) specifically tailored to:\n" + topic
+                + "\nStructure: Scene 1 = Pattern-Interrupt Hook, Scene 2 = Core Twist/Insight, Scene 3 = Visual Proof/Action, Scene 4 = Memorable Payoff/CTA. "
+                + "Return STRICT JSON only: "
+                + "{\"title\":\"short catchy title\",\"scenes\":[{\"badge\":\"SCENE 1\",\"narration\":\"engaging spoken line\",\"subtitle\":\"bold 3-5 word caption\",\"visual\":\"detailed English photoreal/3D image prompt with camera lighting & subject, zero text inside image\"}]} "
+                + "with exactly 4 scenes. NEVER output generic filler.";
 
             String raw = AiProviderClient.generateTextSimple(prefs, prompt, 24000);
             if (raw != null && !raw.trim().isEmpty()) {
@@ -299,7 +309,7 @@ public class StoryScript {
                 if (sIdx >= 0 && eIdx > sIdx) clean = clean.substring(sIdx, eIdx + 1);
                 StoryScript script = parseJson(clean, prefs);
                 if (script != null && script.scenes.size() >= 4) {
-                    script.theme = theme;
+                    script.theme = theme <= 0 ? THEME_3D_CITY : theme;
                     prefs.setCustomScriptJson(script.toJson());
                     prefs.addLog("AI (" + prefs.getActiveAiProvider() + ") ने नई स्क्रिप्ट बनाई: " + script.title);
                     return script;

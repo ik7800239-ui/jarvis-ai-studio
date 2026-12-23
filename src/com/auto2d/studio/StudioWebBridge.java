@@ -156,6 +156,7 @@ public class StudioWebBridge {
 
             root.put("narrateSteps", prefs.isNarrateSteps());
             root.put("continuousFollowUp", prefs.isContinuousFollowUp());
+            root.put("orbAlwaysListening", prefs.isOrbAlwaysListening());
             root.put("autoMinimizeSec", prefs.getAutoMinimizeSec());
             root.put("smartRouterEnabled", prefs.isSmartRouterEnabled());
             root.put("bootAutoStart", prefs.isBootAutoStart());
@@ -371,6 +372,7 @@ public class StudioWebBridge {
 
             if (j.has("narrateSteps")) prefs.setNarrateSteps(j.getBoolean("narrateSteps"));
             if (j.has("continuousFollowUp")) prefs.setContinuousFollowUp(j.getBoolean("continuousFollowUp"));
+            if (j.has("orbAlwaysListening")) prefs.setOrbAlwaysListening(j.getBoolean("orbAlwaysListening"));
             if (j.has("autoMinimizeSec")) prefs.setAutoMinimizeSec(j.getInt("autoMinimizeSec"));
             if (j.has("smartRouterEnabled")) prefs.setSmartRouterEnabled(j.getBoolean("smartRouterEnabled"));
             if (j.has("bootAutoStart")) prefs.setBootAutoStart(j.getBoolean("bootAutoStart"));
@@ -440,21 +442,48 @@ public class StudioWebBridge {
     }
 
     @JavascriptInterface
+    public boolean toggleOrbAlwaysListening() {
+        boolean next = !prefs.isOrbAlwaysListening();
+        prefs.setOrbAlwaysListening(next);
+        if (prefs.isJarvisEnabled() && JarvisForegroundService.isServiceRunning()) {
+            Intent sp = new Intent(act, JarvisForegroundService.class);
+            sp.setAction(JarvisForegroundService.ACTION_SYNC_PREFS);
+            if (Build.VERSION.SDK_INT >= 26) act.startForegroundService(sp); else act.startService(sp);
+        }
+        toast(next ? "🎙️ Orb Always Listening ON" : "🎙️ Orb Push-to-Talk Mode");
+        return next;
+    }
+
+    @JavascriptInterface
     public void renderForChat(String scriptJson) {
         renderInternal(scriptJson, true);
     }
 
     private void renderInternal(String scriptJson, boolean fromChat) {
+        String topicHintFromStub = "";
+        int sceneCountHint = 0;
         if (scriptJson != null && !scriptJson.trim().isEmpty()) {
             try {
-                prefs.setCustomScriptJson(scriptJson);
-                currentScript = StoryScript.fromSavedOrBank(prefs);
+                JSONObject stub = new JSONObject(scriptJson);
+                JSONArray arr = stub.optJSONArray("scenes");
+                sceneCountHint = arr != null ? arr.length() : 0;
+                topicHintFromStub = stub.optString("title", "").trim();
+                if (sceneCountHint >= 2) {
+                    prefs.setCustomScriptJson(scriptJson);
+                    currentScript = StoryScript.fromSavedOrBank(prefs);
+                }
             } catch (Exception ignored) {}
         } else {
             currentScript = StoryScript.fromSavedOrBank(prefs);
         }
+        final String expandTopic = topicHintFromStub;
+        final int expandCount = sceneCountHint;
         new Thread(() -> {
             try {
+                if (fromChat && expandCount == 1 && !expandTopic.isEmpty()) {
+                    act.emitJs("window.onChatRenderProgress && window.onChatRenderProgress(8, 'AI 4-सीन स्क्रिप्ट लिख रहा है...');");
+                    currentScript = StoryScript.generateForContentFormat(prefs, prefs.getContentFormat(), expandTopic);
+                }
                 VideoRenderer2D.RenderResult rr = VideoRenderer2D.render(act, prefs, currentScript, (pct, st) -> {
                     String fn = fromChat ? "window.onChatRenderProgress" : "window.onRenderProgress";
                     act.emitJs(fn + " && " + fn + "(" + pct + "," + JSONObject.quote(st) + ");");
@@ -464,6 +493,7 @@ public class StudioWebBridge {
                     JSONObject res = new JSONObject()
                         .put("ok", true)
                         .put("name", rr.mp4File.getName())
+                        .put("videoUri", "file://" + rr.mp4File.getAbsolutePath())
                         .put("sizeKb", rr.mp4File.length() / 1024L)
                         .put("durationSec", Math.round(rr.durationSec))
                         .put("title", rr.script.title)
@@ -691,6 +721,21 @@ public class StudioWebBridge {
     @JavascriptInterface
     public void pickPhoneAudio() {
         act.runOnUiThread(act::launchAudioPicker);
+    }
+
+    @JavascriptInterface
+    public void pickChatMedia() {
+        act.runOnUiThread(act::launchChatMediaPicker);
+    }
+
+    @JavascriptInterface
+    public void clearChatMedia() {
+        MediaLinkAnalyzer.consumePendingAttachment();
+    }
+
+    @JavascriptInterface
+    public String getPendingChatMedia() {
+        return MediaLinkAnalyzer.getPendingAttachmentSummary().toString();
     }
 
     // === JARVIS PERMISSIONS, VOICE CALL, FLOATING HUD & ANTIGRAVITY BRIDGE ===

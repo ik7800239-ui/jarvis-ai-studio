@@ -49,8 +49,9 @@ public class MainActivity extends Activity implements JarvisForegroundService.Ui
     private static final int REQ_PICK_AUDIO = 103;
     private static final int REQ_ALL_PERMS = 104;
     private static final int REQ_ASSISTANT_ROLE = 105;
+    private static final int REQ_PICK_CHAT_MEDIA = 106;
 
-    private static final int CURRENT_BUILD_VERSION = 63;
+    private static final int CURRENT_BUILD_VERSION = 64;
 
     private StudioPrefs prefs;
     private WebView webView;
@@ -651,6 +652,21 @@ public class MainActivity extends Activity implements JarvisForegroundService.Ui
         startActivityForResult(Intent.createChooser(i, "Select Song / Audio"), REQ_PICK_AUDIO);
     }
 
+    public void launchChatMediaPicker() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/*", "image/*", "text/*", "application/json", "application/pdf", "application/javascript"});
+        try {
+            startActivityForResult(Intent.createChooser(i, "Attach Video, Image or Small File"), REQ_PICK_CHAT_MEDIA);
+        } catch (Exception e) {
+            Intent fb = new Intent(Intent.ACTION_GET_CONTENT);
+            fb.setType("*/*");
+            fb.addCategory(Intent.CATEGORY_OPENABLE);
+            startActivityForResult(Intent.createChooser(fb, "Attach Video, Image or File"), REQ_PICK_CHAT_MEDIA);
+        }
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
@@ -692,6 +708,15 @@ public class MainActivity extends Activity implements JarvisForegroundService.Ui
                 } catch (Exception e) {
                     runOnUiThread(() -> Toast.makeText(this, "ऑडियो पढ़ने में दिक्कत: " + e.getMessage(), Toast.LENGTH_SHORT).show());
                 }
+            }).start();
+        } else if (requestCode == REQ_PICK_CHAT_MEDIA && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            Toast.makeText(this, "मीडिया / फ़ाइल पढ़ रहे हैं...", Toast.LENGTH_SHORT).show();
+            new Thread(() -> {
+                MediaLinkAnalyzer.PendingAttachment att = MediaLinkAnalyzer.inspectPickedUri(this, uri);
+                MediaLinkAnalyzer.setPendingAttachment(att);
+                JSONObject summary = att.toUiSummaryJson();
+                runOnUiThread(() -> emitJs("window.onChatMediaAttached && window.onChatMediaAttached(" + summary.toString() + ");"));
             }).start();
         }
     }

@@ -989,7 +989,13 @@ public class JarvisForegroundService extends Service {
                 }
                 stopActiveGeminiLive();
                 setReactorState(ArcReactorView.State.LISTENING);
-                if (wakeWordManager != null) wakeWordManager.triggerActiveCommand();
+                if (wakeWordManager != null) {
+                    wakeWordManager.setMuted(false);
+                    if (prefs != null && prefs.isOrbAlwaysListening()) {
+                        wakeWordManager.setContinuousCallMode(true);
+                    }
+                    wakeWordManager.triggerActiveCommand();
+                }
             }
 
             @Override
@@ -1134,6 +1140,16 @@ public class JarvisForegroundService extends Service {
             @Override
             public void onCommandRecognized(String command) {
                 mainHandler.post(() -> {
+                    String cmdLow = command == null ? "" : command.trim().toLowerCase(Locale.US);
+                    if (cmdLow.contains("mic band") || cmdLow.contains("always listening band")
+                            || cmdLow.contains("stop listening") || cmdLow.contains("bye jarvis")
+                            || cmdLow.equals("chup") || cmdLow.contains("बंद करो माइक")) {
+                        if (wakeWordManager != null) wakeWordManager.setContinuousCallMode(false);
+                        setReactorState(ArcReactorView.State.IDLE);
+                        if (overlayHud != null) overlayHud.appendJarvisReply("ठीक है भाई, माइक रोक दिया — ऑर्ब टैप करोगे तो फिर सुन लूँगा।");
+                        if (!liveCallActive) startForegroundSafe(false);
+                        return;
+                    }
                     notifyLiveCallState("user", command);
                     if (!voiceSessionVisible && !liveCallActive && Settings.canDrawOverlays(JarvisForegroundService.this)) {
                         overlayHud.showAssistantPopup(false, "⚡ प्रोसेस हो रहा है...");
@@ -1250,21 +1266,28 @@ public class JarvisForegroundService extends Service {
             switch (action) {
                 case ACTION_SHOW_OVERLAY:
                 case ACTION_SHOW_ORB_ONLY:
+                case ACTION_SHOW_LIVE_PREVIEW:
                     voiceSessionVisible = false;
                     prefs.setBankSafePaused(false);
                     if (overlayHud != null) overlayHud.clearBankSuppressionAndShowOrb();
                     cancelBankSafeNotification();
-                    break;
-                case ACTION_SHOW_LIVE_PREVIEW:
-                    voiceSessionVisible = false;
-                    prefs.setBankSafePaused(false);
-                    if (overlayHud != null) {
-                        overlayHud.clearBankSuppressionAndShowOrb();
+                    if (prefs.isOrbAlwaysListening()
+                            && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                            && wakeWordManager != null) {
+                        startForegroundSafe(true);
+                        wakeWordManager.setLanguage("en".equals(prefs.getLang()) ? "en-IN" : "hi-IN");
+                        wakeWordManager.setMuted(false);
+                        wakeWordManager.setContinuousCallMode(true);
+                        setReactorState(ArcReactorView.State.LISTENING);
+                        if (overlayHud != null) overlayHud.updateVoiceStatus("🎙️ Always Listening ON — बोलो भाई!");
                     }
-                    cancelBankSafeNotification();
                     break;
                 case ACTION_HIDE_OVERLAY:
+                    if (!liveCallActive && wakeWordManager != null) {
+                        wakeWordManager.setContinuousCallMode(false);
+                    }
                     overlayHud.hideAll();
+                    if (!liveCallActive && !prefs.isWakeWordEnabled()) startForegroundSafe(false);
                     break;
                 case ACTION_ENTER_BANK_SAFE_MODE:
                     enterBankSafeMode("manual", false);
@@ -2357,11 +2380,15 @@ public class JarvisForegroundService extends Service {
                     return executeTermuxToolBlocking("jarvis_long_mission", mArgs, 15000);
                 }
                 case "jarvis_os_task": {
+                    String coderPrompt = MediaLinkAnalyzer.enrichChatPrompt(args.optString("prompt", "").trim(), null);
                     return dispatchJarvisOsCoderTask(
-                            args.optString("prompt", "").trim(),
+                            coderPrompt,
                             args.optString("cwd", "").trim(),
                             args.optString("model", args.optString("model_id", "")).trim(),
                             args.optBoolean("open_ui", false));
+                }
+                case "analyze_link": {
+                    return MediaLinkAnalyzer.analyzeUrlSmart(args.optString("url", "").trim(), 9000);
                 }
                 case "antigravity_task": {
                     String act = args.optString("action", "run").trim().toLowerCase(Locale.US);
