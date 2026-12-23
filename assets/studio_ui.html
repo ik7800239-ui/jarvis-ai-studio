@@ -1295,17 +1295,18 @@
       <!-- Persistent Memory & About -->
       <div class="card">
         <div class="card-head">
-          <h2 class="card-title">🧠 Persistent Memory &amp; App Info</h2>
-          <span class="badge" id="badgeMemCount">0 Facts</span>
+          <h2 class="card-title">🧠 Eternal Memory Vault (10+ Days / 1-Year+)</h2>
+          <span class="badge cyan" id="badgeMemCount">0 Facts</span>
         </div>
         <div style="display:flex;gap:7px;margin-bottom:8px">
-          <input type="text" id="inOdMemFact" placeholder="Add persistent rule or fact for JARVIS..." style="margin:0;flex:1" />
+          <input type="text" id="inOdMemFact" placeholder="Nayi baat / rule save karo (hamesha yaad rahegi)..." style="margin:0;flex:1" onkeydown="if(event.key==='Enter')saveFactUi()" />
           <button class="btn btn-cyan" style="width:76px;min-height:42px;font-size:12px" onclick="saveFactUi()">Save</button>
         </div>
-        <div id="memListBox" style="max-height:140px;overflow:auto;font-size:11.5px;color:#cbd5e1;margin-bottom:8px"></div>
+        <input type="text" id="inMemSearch" placeholder="🔍 Search memories (word, 10 din pehle, kal, 2026-12-13...)" oninput="loadMemoriesUi(this.value)" style="margin-bottom:8px" />
+        <div id="memListBox" style="max-height:220px;overflow:auto;font-size:11.5px;color:#cbd5e1;margin-bottom:8px"></div>
         <div style="font-size:11.5px;color:var(--muted);line-height:1.5;margin-bottom:8px">
-          <b>JARVIS AI v6.4.0</b> — OpenWakeWord + Gemini Live + JarvisOS Coder Link<br/>
-          UI Bundle: <span id="lblBundleVer">v6.4.0</span> • SHA-1: <span id="lblSha1" style="font-family:monospace"></span>
+          <b>JARVIS AI v6.7.0</b> — Eternal SQLite Memory + Zero-Beep Orb + JarvisOS Link<br/>
+          UI Bundle: <span id="lblBundleVer">v6.7.0</span> • SHA-1: <span id="lblSha1" style="font-family:monospace"></span>
         </div>
         <div class="row2" style="margin-bottom:8px">
           <button class="btn btn-dark" style="min-height:36px;font-size:11.5px" onclick="Auto2D.syncLiveBundleNow()">⚡ Sync Live UI</button>
@@ -1927,6 +1928,7 @@ function refreshState() {
       "LevelPlay Credits: " + (state.adBonusCredits || 0);
   }
   renderDynamicSkills();
+  loadMemoriesUi();
   renderPermissionGate();
   renderAppsStoreGrid();
   syncBackNavFlag();
@@ -2368,10 +2370,24 @@ function openPlanVaultModal(filename) {
 }
 
 /* ====== CHAT & ORB PROMPT ====== */
-function extractReplyText(v) {
+function extractReplyText(v, depth) {
   if (v === null || v === undefined) return "Done.";
+  if (typeof v === "string") {
+    const trimmed = v.trim();
+    if ((trimmed.startsWith("{") && trimmed.endsWith("}")) && (!depth || depth < 2)) {
+      try { return extractReplyText(JSON.parse(trimmed), (depth || 0) + 1); } catch (e) {}
+    }
+    return trimmed === "[object Object]" ? "Done." : v;
+  }
   if (typeof v === "object") {
-    return String(v.reply || v.text || v.message || v.error || JSON.stringify(v));
+    const candidate = v.reply !== undefined ? v.reply
+      : (v.text !== undefined ? v.text
+      : (v.message !== undefined ? v.message
+      : (v.error !== undefined ? v.error : null)));
+    if (candidate !== null && candidate !== undefined && (!depth || depth < 3)) {
+      return extractReplyText(candidate, (depth || 0) + 1);
+    }
+    try { return JSON.stringify(v); } catch (e) { return "Done."; }
   }
   return String(v);
 }
@@ -3071,14 +3087,42 @@ function saveCustomSkillUi() {
   refreshState();
 }
 
-function loadMemoriesUi() {
+function loadMemoriesUi(query) {
   try {
-    const j = JSON.parse(Auto2D.getPersistentMemoriesJson() || "{}");
-    const facts = j.facts || [];
-    document.getElementById("badgeMemCount").innerText = facts.length + " Facts";
-    document.getElementById("memListBox").innerHTML = facts.length
-      ? facts.map(f => `<div class="item-row">• ${escHtml(f.fact || f)}</div>`).join("")
-      : "No saved facts yet.";
+    const q = typeof query === "string" ? query : (document.getElementById("inMemSearch")?.value || "");
+    const raw = (q && Auto2D.searchPersistentMemories)
+      ? Auto2D.searchPersistentMemories(q)
+      : Auto2D.getPersistentMemoriesJson();
+    const j = JSON.parse(raw || "{}");
+    const rawFacts = j.rawFacts || [];
+    const facts = rawFacts.length ? rawFacts : (j.facts || []);
+    const turns = j.archiveHits || [];
+    const totF = j.totalFacts != null ? j.totalFacts : facts.length;
+    const totT = j.totalTurns || 0;
+    const totD = j.totalDays || 0;
+    document.getElementById("badgeMemCount").innerText = `${totF} Facts • ${totT} Turns • ${totD}d`;
+    let html = "";
+    if (facts.length) {
+      html += facts.map(f => {
+        if (typeof f === "object" && f !== null) {
+          const dt = f.date ? `<span style="color:#67e8f9;font-size:10px">[${escHtml(f.date)}]</span> ` : "";
+          const pinIc = f.pinned ? "★" : "☆";
+          return `<div class="item-row" style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px">
+            <span style="flex:1">${dt}${escHtml(f.fact || "")}</span>
+            <span style="display:flex;gap:4px">
+              <button class="chip" style="padding:1px 6px;margin:0;font-size:10px" onclick="Auto2D.togglePinMemory(${Number(f.id)||0});loadMemoriesUi()">${pinIc}</button>
+              <button class="chip" style="padding:1px 6px;margin:0;font-size:10px;color:#fca5a5" onclick="Auto2D.deletePersistentMemory('${Number(f.id)||""}');loadMemoriesUi()">✕</button>
+            </span>
+          </div>`;
+        }
+        return `<div class="item-row">• ${escHtml(f)}</div>`;
+      }).join("");
+    }
+    if (turns.length) {
+      html += `<div style="margin-top:8px;font-size:10.5px;color:#93c5fd;font-weight:700">📅 Archived Conversations (${turns.length}):</div>`
+        + turns.map(t => `<div class="item-row" style="opacity:0.9">• ${escHtml(t)}</div>`).join("");
+    }
+    document.getElementById("memListBox").innerHTML = html || "No matching memories yet.";
   } catch (e) {}
 }
 function saveFactUi() {
@@ -3088,12 +3132,29 @@ function saveFactUi() {
   Auto2D.savePersistentMemory(v);
   loadMemoriesUi();
 }
+function hydrateChatHistoryUi() {
+  try {
+    if (!Auto2D.getPersistentChatHistoryJson) return;
+    const arr = JSON.parse(Auto2D.getPersistentChatHistoryJson() || "[]");
+    if (!Array.isArray(arr) || !arr.length) {
+      addBubble(false, "Haan bhai! Bata kya scene hai — voice call, phone kaam, coding ya 3D video, sab turant kar dete hain.");
+      return;
+    }
+    const recent = arr.slice(-24);
+    recent.forEach(item => {
+      if (item && item.text) addBubble(item.role === "user", item.text);
+    });
+  } catch (e) {
+    addBubble(false, "Haan bhai! Bata kya scene hai — voice call, phone kaam, coding ya 3D video, sab turant kar dete hain.");
+  }
+}
 
 /* ====== BOOT ====== */
 refreshState();
+loadMemoriesUi();
 goTab(5);
 startOrbVisualizerLoop();
-addBubble(false, "Haan bhai! Bata kya scene hai — voice call, phone kaam, coding ya 3D video, sab turant kar dete hain.");
+hydrateChatHistoryUi();
 </script>
 </body>
 </html>

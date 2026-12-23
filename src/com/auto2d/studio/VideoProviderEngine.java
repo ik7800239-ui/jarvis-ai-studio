@@ -231,15 +231,23 @@ public class VideoProviderEngine {
             q += ", cinematic 3d lighting volumetric depth unreal engine, no text";
             if (q.length() > 210) q = q.substring(0, 210);
             try {
-                String url = "https://image.pollinations.ai/prompt/" + URLEncoder.encode(q, "UTF-8")
-                    + "?width=" + w + "&height=" + h + "&model=flux&nologo=true&seed=" + (1000 + i * 77 + (int) (System.currentTimeMillis() % 999));
-                byte[] bytes = HttpJson.downloadBytes(url, null, 14000, 6_000_000);
-                if (bytes != null && bytes.length > 2048) {
-                    Bitmap bmp = decodeScaledBitmap(bytes, w, h);
-                    if (bmp != null) {
-                        media.sceneImages[i] = bmp;
-                        loaded++;
-                        continue;
+                Map<String, String> hdr = new HashMap<>();
+                hdr.put("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36");
+                String[] urls = new String[]{
+                    "https://image.pollinations.ai/prompt/" + URLEncoder.encode(q, "UTF-8")
+                        + "?width=" + w + "&height=" + h + "&model=flux&nologo=true&seed=" + (1000 + i * 77 + (int) (System.currentTimeMillis() % 999)),
+                    "https://image.pollinations.ai/prompt/" + URLEncoder.encode(q, "UTF-8")
+                        + "?width=" + w + "&height=" + h + "&model=turbo&nologo=true&seed=" + (500 + i * 31)
+                };
+                for (String url : urls) {
+                    byte[] bytes = HttpJson.downloadBytes(url, hdr, 15000, 6_000_000);
+                    if (bytes != null && bytes.length > 2048) {
+                        Bitmap bmp = decodeScaledBitmap(bytes, w, h);
+                        if (bmp != null) {
+                            media.sceneImages[i] = bmp;
+                            loaded++;
+                            break;
+                        }
                     }
                 }
             } catch (Exception ignored) {}

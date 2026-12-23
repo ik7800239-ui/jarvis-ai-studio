@@ -1146,7 +1146,7 @@ public class JarvisForegroundService extends Service {
                             || cmdLow.equals("chup") || cmdLow.contains("बंद करो माइक")) {
                         if (wakeWordManager != null) wakeWordManager.setContinuousCallMode(false);
                         setReactorState(ArcReactorView.State.IDLE);
-                        if (overlayHud != null) overlayHud.appendJarvisReply("ठीक है भाई, माइक रोक दिया — ऑर्ब टैप करोगे तो फिर सुन लूँगा।");
+                        if (overlayHud != null) overlayHud.updateVoiceStatus("⏸️ Mic Muted");
                         if (!liveCallActive) startForegroundSafe(false);
                         return;
                     }
@@ -1734,7 +1734,7 @@ public class JarvisForegroundService extends Service {
                     + pendingCallMessage + "\". Then listen to their reply and continue the conversation politely.\n";
         }
 
-        String memPromptBlock = prefs.buildMemoryPromptBlockForQuery("", 40, 25, 8, 14);
+        String memPromptBlock = prefs.buildMemoryPromptBlockForQuery("important facts preferences projects recent dates", 55, 30, 14, 20);
         String sysPrompt =
                 "You are J.A.R.V.I.S., the user's loyal, super-smart, street-smart brother ('bhai / jigri yaar') running right on their Android phone. " +
                 "BHAI HUMAN STYLE: Talk instantly and naturally like a close real brother/best friend ('Haan bhai', 'Ho gaya bhai', 'Bata bhai'). Strictly 1-2 crisp sentences unless asked for details — NEVER sound robotic, NEVER say 'main aapka AI assistant hoon', 'ji sir', or 'aapki kya sahayata'. " +
@@ -2887,6 +2887,7 @@ public class JarvisForegroundService extends Service {
                 if (!prompt.startsWith("__")) {
                     lastUiGoalHint = prompt;
                     lastUiGoalAtMs = System.currentTimeMillis();
+                    if (prefs != null) prefs.autoExtractAndSaveFromTurn(prompt, "");
                 }
                 setReactorState(ArcReactorView.State.WORKING);
 
@@ -3326,9 +3327,10 @@ public class JarvisForegroundService extends Service {
                         return;
                     }
                 }
-                if ((low.contains("memory") || low.contains("yaad hai") || low.contains("मेमोरी"))
-                        && (low.contains("dikhao") || low.contains("batao") || low.contains("kya") || low.contains("list") || low.contains("recall"))) {
-                    JSONObject mr = handleJarvisMemoryTool(new JSONObject().put("action", "recall").put("query", ""));
+                if ((low.contains("memory") || low.contains("yaad") || low.contains("pichle") || low.contains("pehle") || low.contains("मेमोरी"))
+                        && (low.contains("dikhao") || low.contains("batao") || low.contains("kya") || low.contains("list") || low.contains("recall"))
+                        && !low.contains("yaad rakh")) {
+                    JSONObject mr = handleJarvisMemoryTool(new JSONObject().put("action", "recall").put("query", prompt));
                     respondAndSpeak(mr.optString("message", "मेमोरी पढ़ रहा हूँ"), fromVoice);
                     return;
                 }
@@ -4705,13 +4707,23 @@ public class JarvisForegroundService extends Service {
                 } catch (Exception ignored) {}
                 JSONObject rec = prefs.recallMemoryEntries(query);
                 JSONArray facts = rec.optJSONArray("facts");
+                JSONArray archHits = rec.optJSONArray("archiveHits");
                 StringBuilder summary = new StringBuilder();
+                long totF = rec.optLong("totalFacts", facts != null ? facts.length() : 0);
+                long totT = rec.optLong("totalTurns", 0);
                 if (facts != null && facts.length() > 0) {
-                    summary.append("🧠 सेव्ड मेमोरी (").append(rec.optInt("totalFacts", facts.length())).append(" facts):\n");
+                    summary.append("🧠 सेव्ड मेमोरी (").append(totF).append(" facts • ").append(totT).append(" archived turns):\n");
                     for (int i = 0; i < Math.min(10, facts.length()); i++) {
                         summary.append("• ").append(facts.optString(i, "")).append("\n");
                     }
-                } else {
+                }
+                if (archHits != null && archHits.length() > 0) {
+                    summary.append("📅 पुरानी बातचीत रिकॉर्ड:\n");
+                    for (int i = 0; i < Math.min(6, archHits.length()); i++) {
+                        summary.append("• ").append(archHits.optString(i, "")).append("\n");
+                    }
+                }
+                if (summary.length() == 0) {
                     summary.append("🧠 अभी तक कोई मिलती-जुलती मेमोरी सेव नहीं है।");
                 }
                 return rec.put("message", summary.toString().trim());

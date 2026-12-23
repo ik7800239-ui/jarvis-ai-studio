@@ -241,7 +241,10 @@ public class StudioWebBridge {
             probeCoreHealthAsyncIfStale(false);
             root.put("bridgeConnected", wsConn);
             root.put("coreHttpOnline", coreHttpOnlineCached || wsConn);
-            root.put("memoryFactsCount", prefs.recallMemoryEntries("").optInt("totalFacts", 0));
+            JSONObject mStats = prefs.getMemoryDb().getStatsJson();
+            root.put("memoryFactsCount", mStats.optLong("totalFacts", 0));
+            root.put("memoryTurnsCount", mStats.optLong("totalTurns", 0));
+            root.put("memoryDaysCount", mStats.optLong("totalDays", 0));
             root.put("chatHistoryCount", prefs.getPersistentChatArray().length());
             root.put("overlayShowing", JarvisForegroundService.isOverlayShowing());
             root.put("wakeEnabled", prefs.isWakeWordEnabled());
@@ -493,7 +496,7 @@ public class StudioWebBridge {
                     JSONObject res = new JSONObject()
                         .put("ok", true)
                         .put("name", rr.mp4File.getName())
-                        .put("videoUri", "file://" + rr.mp4File.getAbsolutePath())
+                        .put("videoUri", MediaContentProvider.uriForVaultFile(rr.mp4File.getName()).toString())
                         .put("sizeKb", rr.mp4File.length() / 1024L)
                         .put("durationSec", Math.round(rr.durationSec))
                         .put("title", rr.script.title)
@@ -2053,6 +2056,31 @@ public class StudioWebBridge {
     @JavascriptInterface
     public String getPersistentMemoriesJson() {
         return prefs.recallMemoryEntries("").toString();
+    }
+
+    @JavascriptInterface
+    public String searchPersistentMemories(String query) {
+        return prefs.recallMemoryEntries(query == null ? "" : query).toString();
+    }
+
+    @JavascriptInterface
+    public String deletePersistentMemory(String idOrQuery) {
+        String s = idOrQuery == null ? "" : idOrQuery.trim();
+        if (s.matches("^\\d+$")) {
+            prefs.getMemoryDb().deleteFactById(Long.parseLong(s));
+            return new JSONObject().toString();
+        }
+        return prefs.forgetMemoryEntry(s).toString();
+    }
+
+    @JavascriptInterface
+    public void togglePinMemory(long id) {
+        prefs.getMemoryDb().togglePinById(id);
+    }
+
+    @JavascriptInterface
+    public String getPersistentChatHistoryJson() {
+        return prefs.getPersistentChatArray().toString();
     }
 
     @JavascriptInterface

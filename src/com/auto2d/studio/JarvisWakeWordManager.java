@@ -138,19 +138,7 @@ public class JarvisWakeWordManager {
     }
 
     private void playGeminiWakeChime() {
-        new Thread(() -> {
-            ToneGenerator tg = null;
-            try {
-                tg = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 55);
-                tg.startTone(ToneGenerator.TONE_PROP_BEEP2, 130);
-                Thread.sleep(150);
-            } catch (Exception ignored) {
-            } finally {
-                if (tg != null) {
-                    try { tg.release(); } catch (Exception ignored) {}
-                }
-            }
-        }, "WakeChime").start();
+        // Silent zero-beep handoff: avoids noisy system tones whenever the Floating Orb listens.
     }
 
     public void setMuted(boolean m) {
@@ -425,15 +413,15 @@ public class JarvisWakeWordManager {
                     if (!continuousCallMode && vadAudioMgr != null) {
                         try { mediaPlaying = vadAudioMgr.isMusicActive(); } catch (Exception ignored) {}
                     }
-                    int neededHotFrames = continuousCallMode ? 2 : (mediaPlaying ? 10 : (screenOn ? 7 : 8));
-                    boolean inSpeechBand = continuousCallMode || (zcr >= 0.048 && zcr <= 0.34);
+                    int neededHotFrames = continuousCallMode ? 5 : (mediaPlaying ? 10 : (screenOn ? 7 : 8));
+                    boolean inSpeechBand = (zcr >= 0.045 && zcr <= 0.34);
                     double baseGate = continuousCallMode
-                            ? 0.024
-                            : ((mediaPlaying ? 0.105 : (screenOn ? 0.064 : 0.085)) + Math.min(0.065, falseWakeStreak * 0.012));
-                    double snrMult = continuousCallMode ? 2.3 : (mediaPlaying ? 4.8 : (screenOn ? 3.8 : 4.6));
+                            ? 0.056
+                            : ((mediaPlaying ? 0.105 : (screenOn ? 0.068 : 0.088)) + Math.min(0.065, falseWakeStreak * 0.012));
+                    double snrMult = continuousCallMode ? 3.4 : (mediaPlaying ? 4.8 : (screenOn ? 3.8 : 4.6));
                     double gate = Math.max(baseGate, noiseFloor * snrMult);
-                    double minPeak = continuousCallMode ? 0.042 : (mediaPlaying ? 0.160 : (screenOn ? 0.105 : 0.135));
-                    boolean looksLikeVoice = inSpeechBand && rms > gate && maxPeak >= minPeak;
+                    double minPeak = continuousCallMode ? 0.095 : (mediaPlaying ? 0.160 : (screenOn ? 0.108 : 0.138));
+                    boolean looksLikeVoice = (inSpeechBand || rms > 0.13) && rms > gate && maxPeak >= minPeak;
                     if (looksLikeVoice) {
                         hotFrames++;
                     } else {

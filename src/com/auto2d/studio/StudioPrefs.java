@@ -821,7 +821,41 @@ public class StudioPrefs {
         sp.edit().putString("jarvis_standalone_mcps_json", next.toString()).apply();
     }
 
-    // === DEEP ETERNAL MEMORY (1-YEAR+ ARCHIVE, EXTERNAL VAULT MIRROR & RELEVANCE RECALL) ===
+    // === DEEP ETERNAL MEMORY (SQLITE + 1-YEAR+ ARCHIVE, EXTERNAL VAULT MIRROR & RELATIVE-DATE RECALL) ===
+    private volatile boolean memDbMigrated = false;
+
+    public JarvisMemoryDb getMemoryDb() {
+        JarvisMemoryDb db = JarvisMemoryDb.getInstance(appCtx);
+        if (!memDbMigrated) {
+            memDbMigrated = true;
+            db.migrateLegacyIfNeeded(this);
+        }
+        return db;
+    }
+
+    public synchronized JSONObject loadLegacyJsonDirect() {
+        try {
+            String raw = sp.getString("jarvis_persistent_memory_json", "");
+            if (raw.isEmpty()) {
+                raw = readUtf8FileSafe(new File(appCtx.getFilesDir(), "jarvis_eternal_memory.json"));
+                if (raw.isEmpty()) raw = readUtf8FileSafe(getExternalVaultFile("jarvis_eternal_memory.json"));
+                if (!raw.isEmpty()) sp.edit().putString("jarvis_persistent_memory_json", raw).apply();
+            }
+            if (!raw.isEmpty()) {
+                JSONObject o = new JSONObject(raw);
+                if (!o.has("facts")) o.put("facts", new JSONArray());
+                if (!o.has("notes")) o.put("notes", new JSONObject());
+                if (!o.has("preferences")) o.put("preferences", new JSONObject());
+                return o;
+            }
+        } catch (Exception ignored) {}
+        try {
+            return new JSONObject().put("facts", new JSONArray()).put("notes", new JSONObject()).put("preferences", new JSONObject());
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
     private File getInternalArchiveFile() {
         return new File(appCtx.getFilesDir(), "jarvis_eternal_archive.jsonl");
     }
@@ -859,26 +893,18 @@ public class StudioPrefs {
     }
 
     public synchronized JSONObject loadPersistentMemoryObject() {
+        JSONObject o = loadLegacyJsonDirect();
         try {
-            String raw = sp.getString("jarvis_persistent_memory_json", "");
-            if (raw.isEmpty()) {
-                raw = readUtf8FileSafe(new File(appCtx.getFilesDir(), "jarvis_eternal_memory.json"));
-                if (raw.isEmpty()) raw = readUtf8FileSafe(getExternalVaultFile("jarvis_eternal_memory.json"));
-                if (!raw.isEmpty()) sp.edit().putString("jarvis_persistent_memory_json", raw).apply();
+            JSONObject dbRes = getMemoryDb().searchAllJson("", 200);
+            JSONArray dbFacts = dbRes.optJSONArray("facts");
+            if (dbFacts != null && dbFacts.length() > 0) {
+                o.put("facts", dbFacts);
             }
-            if (!raw.isEmpty()) {
-                JSONObject o = new JSONObject(raw);
-                if (!o.has("facts")) o.put("facts", new JSONArray());
-                if (!o.has("notes")) o.put("notes", new JSONObject());
-                if (!o.has("preferences")) o.put("preferences", new JSONObject());
-                return o;
-            }
+            o.put("stats", dbRes.optJSONObject("stats"));
+            o.put("digests", dbRes.optJSONArray("digests"));
+            o.put("turns", dbRes.optJSONArray("turns"));
         } catch (Exception ignored) {}
-        try {
-            return new JSONObject().put("facts", new JSONArray()).put("notes", new JSONObject()).put("preferences", new JSONObject());
-        } catch (Exception e) {
-            return new JSONObject();
-        }
+        return o;
     }
 
     public synchronized void savePersistentMemoryObject(JSONObject mem) {
@@ -902,24 +928,29 @@ public class StudioPrefs {
             if (v.isEmpty() && !k.isEmpty()) v = k;
             if (v.isEmpty()) return res.put("success", false).put("error", "याद रखने के लिए टेक्स्ट खाली है");
 
-            JSONObject mem = loadPersistentMemoryObject();
+            String factTxt = "";
+            boolean keepPinned = false;
+            JSONObject mem = loadLegacyJsonDirect();
             String dateTag = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
             if ("notes".equals(cat)) {
                 String nk = k.isEmpty() ? ("note_" + System.currentTimeMillis()) : k;
                 mem.optJSONObject("notes").put(nk, v);
+                getMemoryDb().saveFact("notes", nk, v, true, "user_note");
             } else if ("preferences".equals(cat) || "pref".equals(cat)) {
                 String pk = k.isEmpty() ? "preference" : k;
                 mem.optJSONObject("preferences").put(pk, v);
+                getMemoryDb().saveFact("preferences", pk, v, true, "user_pref");
             } else {
-                String factTxt = (!k.isEmpty() && !v.equals(k) && !v.toLowerCase(Locale.US).startsWith(k.toLowerCase(Locale.US) + ":"))
+                factTxt = (!k.isEmpty() && !v.equals(k) && !v.toLowerCase(Locale.US).startsWith(k.toLowerCase(Locale.US) + ":"))
                         ? (k + ": " + v) : v;
                 JSONArray facts = mem.optJSONArray("facts");
                 if (facts == null) facts = new JSONArray();
                 JSONArray next = new JSONArray();
-                boolean keepPinned = pinned || factTxt.toLowerCase(Locale.US).contains("hamesha")
+                keepPinned = pinned || factTxt.toLowerCase(Locale.US).contains("hamesha")
                         || factTxt.toLowerCase(Locale.US).contains("always")
                         || factTxt.toLowerCase(Locale.US).contains("mera naam")
                         || factTxt.toLowerCase(Locale.US).contains("domain");
+                getMemoryDb().saveFact(cat, k, factTxt, keepPinned, "chat");
                 for (int i = 0; i < facts.length(); i++) {
                     JSONObject item = facts.optJSONObject(i);
                     String oldTxt = item != null ? item.optString("fact", "") : "";
@@ -944,7 +975,7 @@ public class StudioPrefs {
                 mem.put("facts", next);
             }
             savePersistentMemoryObject(mem);
-            int cnt = mem.optJSONArray("facts") != null ? mem.optJSONArray("facts").length() : 0;
+            long cnt = getMemoryDb().getStatsJson().optLong("totalFacts", mem.optJSONArray("facts") != null ? mem.optJSONArray("facts").length() : 0);
             return res.put("success", true).put("totalFacts", cnt)
                     .put("message", "🧠 पक्का याद रख लिया (" + cnt + " memories): " + (v.length() > 120 ? v.substring(0, 120) + "..." : v));
         } catch (Exception e) {
@@ -982,22 +1013,31 @@ public class StudioPrefs {
     public synchronized void autoExtractAndSaveFromTurn(String userText, String modelText) {
         try {
             String u = userText == null ? "" : userText.trim();
-            if (u.length() < 8 || u.startsWith("__")) return;
-            String low = u.toLowerCase(Locale.US);
+            if (u.length() < 10 || u.startsWith("__")) return;
+            String low = u.toLowerCase(Locale.US).replaceAll("\\s+", " ").trim();
             if (low.contains("github_pat_") || low.contains("gsk_") || low.contains("aizasy") || low.contains("vck_")) return;
-            boolean important = low.contains("mera naam") || low.contains("my name") || low.contains("i am ")
-                    || low.contains("domain") || low.contains("website") || low.contains("meri site")
+            // Skip pure noise greetings / single acknowledgements
+            if (low.matches("^(hi|hii+|hello|hey|ok|okay|haan|han|hm+|accha|acha|thk|thik|theek|thik hai|theek hai|bye|thanks|thank you|shukriya|chalo)[!.?]*$")) {
+                return;
+            }
+            // Capture ANY statement sharing personal facts, names, relationships, numbers, dates, tasks, places, links, or rules
+            boolean isPureQuestion = (low.endsWith("?") || low.startsWith("kya ") || low.startsWith("kaise ") || low.startsWith("kab ") || low.startsWith("bata "))
+                    && !low.contains("yaad rakh") && !low.contains("remember") && !low.contains("mera ");
+            boolean important = !isPureQuestion && (
+                    low.contains("mera") || low.contains("meri") || low.contains("mere")
+                    || low.contains("my ") || low.contains("i am ") || low.contains("main ") || low.contains("hum ")
+                    || low.contains("dost") || low.contains("friend") || low.contains("bhai") || low.contains("papa") || low.contains("mummy")
+                    || low.contains("home") || low.contains("ghar") || low.contains("shop") || low.contains("address")
+                    || low.contains("domain") || low.contains("website") || low.contains("site") || low.contains("app")
                     || low.contains("hamesha") || low.contains("always") || low.contains("kabhi mat") || low.contains("never ")
                     || low.contains("pasand") || low.contains("prefer") || low.contains("favorite")
                     || low.contains("yaad rakh") || low.contains("remember") || low.contains("bhoolna mat")
-                    || low.contains("mera ") || low.contains("meri ") || low.contains("mere ")
-                    || low.contains("rule") || low.contains("niyam") || low.contains("tarah baat")
-                    || low.contains("bhai bankar") || low.contains("app store") || low.contains("levelplay")
-                    || u.length() >= 48;
+                    || low.contains("rule") || low.contains("niyam") || low.contains("kal ") || low.contains("parso") || low.contains("aaj ")
+                    || low.matches(".*\\d{2,}.*") || u.length() >= 22);
             if (!important) return;
-            String summary = u.length() > 260 ? u.substring(0, 260) : u;
+            String summary = u.length() > 320 ? u.substring(0, 320) : u;
             boolean pin = low.contains("yaad rakh") || low.contains("remember") || low.contains("hamesha")
-                    || low.contains("mera naam") || low.contains("kabhi mat") || low.contains("rule");
+                    || low.contains("mera naam") || low.contains("kabhi mat") || low.contains("rule") || low.contains("bhoolna mat");
             saveMemoryEntry("facts", "", summary, pin);
         } catch (Throwable ignored) {}
     }
@@ -1005,51 +1045,37 @@ public class StudioPrefs {
     public synchronized JSONObject recallMemoryEntries(String query) {
         JSONObject res = new JSONObject();
         try {
-            JSONObject mem = loadPersistentMemoryObject();
-            String q = query == null ? "" : query.trim().toLowerCase(Locale.US);
-            java.util.List<String> tokens = expandHinglishQueryTokens(q);
-            JSONArray allFacts = mem.optJSONArray("facts");
-            if (allFacts == null) allFacts = new JSONArray();
-            java.util.List<String> scoredFacts = new java.util.ArrayList<>();
-            java.util.List<Integer> scores = new java.util.ArrayList<>();
-            for (int i = allFacts.length() - 1; i >= 0; i--) {
-                JSONObject it = allFacts.optJSONObject(i);
-                String ft = it != null ? it.optString("fact", "") : "";
-                if (ft.isEmpty()) continue;
-                String d = it.optString("date", "");
-                boolean isPinned = it.optBoolean("pinned", false);
-                String labeled = (d.isEmpty() ? ft : ("[" + d + "] " + ft)) + (isPinned ? " ★" : "");
-                if (q.isEmpty()) {
-                    scoredFacts.add(labeled);
-                    scores.add(isPinned ? 5 : 1);
-                    if (scoredFacts.size() >= 60) break;
-                } else {
-                    String fl = ft.toLowerCase(Locale.US);
-                    int s = (fl.contains(q) ? 12 : 0) + (isPinned ? 3 : 0);
-                    for (String tk : tokens) {
-                        if (tk.length() >= 2 && fl.contains(tk)) s += 2;
-                    }
-                    if (s > 0) {
-                        scoredFacts.add(labeled);
-                        scores.add(s);
-                    }
+            JSONObject dbRes = getMemoryDb().searchAllJson(query, 80);
+            JSONArray rawFacts = dbRes.optJSONArray("facts");
+            JSONArray matched = new JSONArray();
+            if (rawFacts != null) {
+                for (int i = 0; i < rawFacts.length(); i++) {
+                    JSONObject o = rawFacts.optJSONObject(i);
+                    if (o == null) continue;
+                    String d = o.optString("date", "");
+                    String f = o.optString("fact", "");
+                    boolean pin = o.optBoolean("pinned", false);
+                    matched.put((d.isEmpty() ? f : ("[" + d + "] " + f)) + (pin ? " ★" : ""));
                 }
             }
-            // Sort highest match first when querying
-            JSONArray matched = new JSONArray();
-            if (!q.isEmpty() && !scoredFacts.isEmpty()) {
-                java.util.List<Integer> idxs = new java.util.ArrayList<>();
-                for (int i = 0; i < scoredFacts.size(); i++) idxs.add(i);
-                java.util.Collections.sort(idxs, (a, b) -> Integer.compare(scores.get(b), scores.get(a)));
-                for (int i = 0; i < Math.min(40, idxs.size()); i++) matched.put(scoredFacts.get(idxs.get(i)));
-            } else {
-                for (String s : scoredFacts) matched.put(s);
+            JSONArray archiveHits = new JSONArray();
+            JSONArray dbTurns = dbRes.optJSONArray("turns");
+            if (dbTurns != null) {
+                for (int i = 0; i < Math.min(12, dbTurns.length()); i++) {
+                    JSONObject to = dbTurns.optJSONObject(i);
+                    if (to != null) archiveHits.put("[" + to.optString("date", "") + "] " + to.optString("summary", ""));
+                }
             }
-            JSONArray archiveHits = searchEternalArchiveForQuery(q, 8);
+            JSONObject mem = loadLegacyJsonDirect();
+            JSONObject stats = dbRes.optJSONObject("stats");
             return res.put("success", true)
-                    .put("totalFacts", allFacts.length())
+                    .put("totalFacts", stats != null ? stats.optLong("totalFacts", matched.length()) : matched.length())
+                    .put("totalTurns", stats != null ? stats.optLong("totalTurns", 0) : 0)
+                    .put("totalDays", stats != null ? stats.optLong("totalDays", 0) : 0)
                     .put("facts", matched)
+                    .put("rawFacts", rawFacts)
                     .put("archiveHits", archiveHits)
+                    .put("digests", dbRes.optJSONArray("digests"))
                     .put("notes", mem.optJSONObject("notes"))
                     .put("preferences", mem.optJSONObject("preferences"));
         } catch (Exception e) {
@@ -1062,7 +1088,8 @@ public class StudioPrefs {
         try {
             String q = query == null ? "" : query.trim().toLowerCase(Locale.US);
             if (q.isEmpty()) return res.put("success", false).put("error", "क्या हटाना है वह बताएँ");
-            JSONObject mem = loadPersistentMemoryObject();
+            JSONObject mem = loadLegacyJsonDirect();
+            int dbRemoved = getMemoryDb().deleteMatchingFacts(q);
             int removed = 0;
             JSONArray allFacts = mem.optJSONArray("facts");
             JSONArray nextFacts = new JSONArray();
@@ -1088,8 +1115,9 @@ public class StudioPrefs {
                 for (String rk : keysToRemove) { notes.remove(rk); removed++; }
             }
             savePersistentMemoryObject(mem);
-            return res.put("success", true).put("removed", removed)
-                    .put("message", removed > 0 ? ("🗑️ " + removed + " यादें मेमोरी से हटा दी गईं।") : "कोई मिलती-जुलती याद नहीं मिली।");
+            int finalRemoved = Math.max(removed, dbRemoved);
+            return res.put("success", true).put("removed", finalRemoved)
+                    .put("message", finalRemoved > 0 ? ("🗑️ " + finalRemoved + " यादें मेमोरी से हटा दी गईं।") : "कोई मिलती-जुलती याद नहीं मिली।");
         } catch (Exception e) {
             try { return res.put("success", false).put("error", e.getMessage()); } catch (Exception ignored) { return res; }
         }
@@ -1097,6 +1125,7 @@ public class StudioPrefs {
 
     private synchronized void appendEternalArchiveTurn(String userMsg, String modelMsg) {
         try {
+            getMemoryDb().recordTurn(userMsg, modelMsg, "jarvis");
             String d = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date());
             String line = new JSONObject()
                     .put("date", d)
@@ -1256,90 +1285,18 @@ public class StudioPrefs {
 
     public String buildMemoryPromptBlockForQuery(String query, int maxRecentFacts, int maxMatchedFacts, int maxArchiveHits, int maxRecentMessages) {
         try {
-            JSONObject mem = loadPersistentMemoryObject();
-            StringBuilder sb = new StringBuilder();
-            JSONObject pObj = mem.optJSONObject("preferences");
-            if (pObj != null && pObj.length() > 0) {
-                sb.append("User Preferences: ").append(pObj.toString()).append("\n");
-            }
-            JSONArray facts = mem.optJSONArray("facts");
-            java.util.HashSet<String> included = new java.util.HashSet<>();
-            if (facts != null && facts.length() > 0) {
-                int pinnedAdded = 0;
-                StringBuilder pinnedSb = new StringBuilder();
-                for (int i = facts.length() - 1; i >= 0 && pinnedAdded < 40; i--) {
-                    JSONObject o = facts.optJSONObject(i);
-                    if (o == null || !o.optBoolean("pinned", false) || o.optString("fact", "").isEmpty()) continue;
-                    String d = o.optString("date", "");
-                    String labeled = d.isEmpty() ? o.optString("fact") : ("[" + d + "] " + o.optString("fact"));
-                    if (included.add(labeled)) {
-                        pinnedSb.append("- ").append(labeled).append("\n");
-                        pinnedAdded++;
-                    }
-                }
-                if (pinnedAdded > 0) {
-                    sb.append("Core Pinned Memories (Never Forget):\n").append(pinnedSb);
-                }
-                if (query != null && !query.trim().isEmpty() && maxMatchedFacts > 0) {
-                    JSONObject rel = recallMemoryEntries(query);
-                    JSONArray relArr = rel.optJSONArray("facts");
-                    if (relArr != null && relArr.length() > 0) {
-                        sb.append("Relevant Past Memories (Matched across ").append(facts.length()).append(" total saved):\n");
-                        for (int i = 0; i < Math.min(maxMatchedFacts, relArr.length()); i++) {
-                            String txt = relArr.optString(i, "").replace(" ★", "");
-                            if (!txt.isEmpty() && included.add(txt)) {
-                                sb.append("- ").append(txt).append("\n");
-                            }
-                        }
-                    }
-                }
-                int start = Math.max(0, facts.length() - maxRecentFacts);
-                sb.append("Recent & Core Long-Term Facts (").append(facts.length()).append(" total saved):\n");
-                for (int i = start; i < facts.length(); i++) {
-                    JSONObject o = facts.optJSONObject(i);
-                    if (o == null || o.optString("fact", "").isEmpty()) continue;
-                    String d = o.optString("date", "");
-                    String labeled = d.isEmpty() ? o.optString("fact") : ("[" + d + "] " + o.optString("fact"));
-                    if (!included.contains(labeled)) {
-                        sb.append("- ").append(labeled).append("\n");
-                    }
-                }
-            }
-            if (query != null && !query.trim().isEmpty() && maxArchiveHits > 0) {
-                JSONArray hits = searchEternalArchiveForQuery(query, maxArchiveHits);
-                if (hits.length() > 0) {
-                    sb.append("Historical Conversations (Eternal Archive Match):\n");
-                    for (int i = 0; i < hits.length(); i++) {
-                        sb.append("- ").append(hits.optString(i, "")).append("\n");
-                    }
-                }
-            }
-            JSONObject notes = mem.optJSONObject("notes");
-            if (notes != null && notes.length() > 0) {
-                sb.append("Saved Memory Notes:\n");
-                java.util.Iterator<String> it = notes.keys();
-                int count = 0;
-                while (it.hasNext() && count < 20) {
-                    String nk = it.next();
-                    sb.append("- ").append(nk).append(": ").append(trim(notes.optString(nk, ""))).append("\n");
-                    count++;
-                }
-            }
-            if (maxRecentMessages > 0) {
-                JSONArray hist = getPersistentChatArray();
-                if (hist.length() > 0) {
-                    int startH = Math.max(0, hist.length() - maxRecentMessages);
-                    sb.append("Recent Cross-Session Conversation Context:\n");
-                    for (int i = startH; i < hist.length(); i++) {
-                        JSONObject h = hist.optJSONObject(i);
-                        if (h == null) continue;
-                        String t = h.optString("text", "").replaceAll("\\s+", " ").trim();
-                        if (t.length() > 260) t = t.substring(0, 260) + "...";
-                        sb.append("[").append(h.optString("role", "user")).append("]: ").append(t).append("\n");
-                    }
-                }
-            }
-            return sb.toString().trim();
+            JSONObject mem = loadLegacyJsonDirect();
+            return getMemoryDb().buildPromptContext(
+                    query,
+                    mem.optJSONObject("preferences"),
+                    mem.optJSONObject("notes"),
+                    getPersistentChatArray(),
+                    Math.max(55, maxRecentFacts),
+                    Math.max(30, maxMatchedFacts),
+                    Math.max(40, maxRecentFacts),
+                    Math.max(12, maxArchiveHits),
+                    Math.max(20, maxRecentMessages)
+            );
         } catch (Exception e) {
             return "";
         }

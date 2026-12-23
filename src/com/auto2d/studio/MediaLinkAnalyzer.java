@@ -283,6 +283,17 @@ public class MediaLinkAnalyzer {
             Matcher md = Pattern.compile("<meta\\b[^>]*name=[\"'](?:description|theme-color)[\"'][^>]*content=[\"']([^\"']*)[\"']", Pattern.CASE_INSENSITIVE).matcher(raw);
             if (md.find()) metaDesc = unescapeHtml(md.group(1));
 
+            String ogTitle = extractMetaProperty(raw, "og:title");
+            if (ogTitle.isEmpty()) ogTitle = extractMetaProperty(raw, "twitter:title");
+            String ogDesc = extractMetaProperty(raw, "og:description");
+            if (ogDesc.isEmpty()) ogDesc = extractMetaProperty(raw, "twitter:description");
+            String ogImage = extractMetaProperty(raw, "og:image");
+            String ogVideo = extractMetaProperty(raw, "og:video");
+            if (!ogTitle.isEmpty() && (title.equals(targetUrl) || title.toLowerCase(Locale.US).contains("instagram"))) {
+                title = ogTitle;
+            }
+            if (metaDesc.isEmpty() && !ogDesc.isEmpty()) metaDesc = ogDesc;
+
             List<String> headings = new ArrayList<>();
             Matcher hm = Pattern.compile("<(h[1-3])\\b[^>]*>(.*?)</\\1>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL).matcher(raw);
             while (hm.find() && headings.size() < 12) {
@@ -303,20 +314,32 @@ public class MediaLinkAnalyzer {
                     .replaceAll("<[^>]+>", " "));
             if (cleaned.length() > 3600) cleaned = cleaned.substring(0, 3600);
             String summary = "Website: " + title + "\nURL: " + targetUrl
-                    + (metaDesc.isEmpty() ? "" : ("\nMeta: " + metaDesc))
+                    + (metaDesc.isEmpty() ? "" : ("\nDescription / Caption: " + metaDesc))
+                    + (ogVideo.isEmpty() ? "" : ("\nMedia Stream: " + ogVideo))
                     + (colors.isEmpty() ? "" : ("\nColors: " + colors))
                     + (headings.isEmpty() ? "" : ("\nHeadings: " + headings))
                     + "\n\nContent:\n" + cleaned;
             out.put("success", true)
-                    .put("kind", "website")
+                    .put("kind", targetUrl.contains("instagram.com") ? "instagram_reel" : "website")
                     .put("url", targetUrl)
                     .put("title", title)
+                    .put("thumbnailUrl", ogImage)
                     .put("summary", summary)
                     .put("message", summary);
         } catch (Exception e) {
             try { out.put("success", false).put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) {}
         }
         return out;
+    }
+
+    private static String extractMetaProperty(String html, String prop) {
+        if (html == null || prop == null) return "";
+        String p = Pattern.quote(prop);
+        Matcher m1 = Pattern.compile("<meta\\b[^>]*?(?:property|name)=[\"']" + p + "[\"'][^>]*?content=[\"']([^\"']*)[\"']", Pattern.CASE_INSENSITIVE | Pattern.DOTALL).matcher(html);
+        if (m1.find()) return unescapeHtml(m1.group(1));
+        Matcher m2 = Pattern.compile("<meta\\b[^>]*?content=[\"']([^\"']*)[\"'][^>]*?(?:property|name)=[\"']" + p + "[\"']", Pattern.CASE_INSENSITIVE | Pattern.DOTALL).matcher(html);
+        if (m2.find()) return unescapeHtml(m2.group(1));
+        return "";
     }
 
     public static PendingAttachment inspectPickedUri(Context ctx, Uri uri) {
