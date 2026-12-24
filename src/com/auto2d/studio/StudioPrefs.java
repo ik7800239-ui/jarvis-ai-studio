@@ -1402,6 +1402,19 @@ public class StudioPrefs {
         return true;
     }
 
+    public void setPendingJarvisOsRelay(boolean pending) {
+        sp.edit()
+            .putBoolean("jarvisos_oauth_relay_pending", pending)
+            .putLong("jarvisos_oauth_relay_ts", pending ? System.currentTimeMillis() : 0L)
+            .apply();
+    }
+
+    public boolean isPendingJarvisOsRelayRecent() {
+        if (!sp.getBoolean("jarvisos_oauth_relay_pending", false)) return false;
+        long ts = sp.getLong("jarvisos_oauth_relay_ts", 0L);
+        return ts > 0L && (System.currentTimeMillis() - ts) < 300_000L;
+    }
+
     public synchronized void addLog(String msg) {
         String ts = new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date());
         String prev = sp.getString(K_LOGS, "");

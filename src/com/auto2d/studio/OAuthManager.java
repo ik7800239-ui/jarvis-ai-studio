@@ -152,6 +152,7 @@ public class OAuthManager {
             String refresh = obj.optString("refresh_token", "");
             String chName = fetchYouTubeChannelName(access);
             prefs.saveYtAuth(access, refresh, chName);
+            syncGoogleAuthToCore(prefs, clientId, access, refresh, "", chName, "youtube.upload youtube.readonly");
             prefs.addLog("YouTube कनेक्ट हो गया: " + chName);
             notifyAuthChanged(ctx);
             return "OK:" + chName;
@@ -219,8 +220,16 @@ public class OAuthManager {
                 .put("refreshToken", refresh)
                 .put("email", email)
                 .put("name", name)
+                .put("channelName", prefs.getYtChannelName())
                 .put("scope", scope);
-            HttpJson.postJson(prefs.getTermuxHttpUrl() + "/api/integrations/google", null, payload.toString(), 6000);
+            String body = payload.toString();
+            String primary = prefs.getTermuxHttpUrl().replaceAll("/+$", "");
+            HttpJson.postJson(primary + "/api/integrations/google", null, body, 5000);
+            for (String b : new String[]{"http://127.0.0.1:18765", "http://127.0.0.1:18766", "http://127.0.0.1:8765", "http://127.0.0.1:8766"}) {
+                if (!b.equals(primary)) {
+                    try { HttpJson.postJson(b + "/api/integrations/google", null, body, 2500); } catch (Exception ignored) {}
+                }
+            }
         } catch (Exception ignored) {}
     }
 
@@ -362,6 +371,11 @@ public class OAuthManager {
 
     public static void notifyAuthChanged(Context ctx) {
         ctx.sendBroadcast(new Intent(ACTION_AUTH_UPDATED).setPackage(ctx.getPackageName()));
+        try {
+            Intent osSync = new Intent("com.israil.jarvisos.ACTION_JARVIS_AI_OAUTH_SYNC");
+            osSync.setPackage("com.israil.jarvisos");
+            ctx.sendBroadcast(osSync);
+        } catch (Exception ignored) {}
     }
 
     private static String enc(String v) {

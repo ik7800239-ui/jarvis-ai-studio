@@ -44,6 +44,12 @@ public class OAuthRedirectActivity extends Activity {
         if (err != null) {
             prefs.addLog("OAuth रद्द या त्रुटि: " + err);
             Toast.makeText(this, "OAuth त्रुटि: " + err, Toast.LENGTH_LONG).show();
+            boolean backOs = prefs.isPendingJarvisOsRelayRecent();
+            prefs.setPendingJarvisOsRelay(false);
+            if (backOs && openJarvisOsCompanion()) {
+                finish();
+                return;
+            }
             openMain();
             return;
         }
@@ -62,12 +68,32 @@ public class OAuthRedirectActivity extends Activity {
             } else {
                 msg = OAuthManager.handleYouTubeCode(this, prefs, code);
             }
+            final boolean returnToJarvisOs = msg.startsWith("OK:") && prefs.isPendingJarvisOsRelayRecent();
+            if (returnToJarvisOs) {
+                prefs.setPendingJarvisOsRelay(false);
+            }
             runOnUiThread(() -> {
                 String shown = msg.startsWith("OK:") ? ("कनेक्ट हो गया: " + msg.substring(3)) : msg;
                 Toast.makeText(this, shown, Toast.LENGTH_LONG).show();
+                if (returnToJarvisOs && openJarvisOsCompanion()) {
+                    finish();
+                    return;
+                }
                 openMain();
             });
         }).start();
+    }
+
+    private boolean openJarvisOsCompanion() {
+        try {
+            Intent i = new Intent("com.israil.jarvisos.ACTION_JARVIS_AI_OAUTH_SYNC");
+            i.setClassName("com.israil.jarvisos", "com.israil.jarvisos.MainActivity");
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            startActivity(i);
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private void openMain() {
