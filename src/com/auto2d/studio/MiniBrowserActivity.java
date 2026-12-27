@@ -1063,6 +1063,16 @@ public class MiniBrowserActivity extends Activity {
         if (low.contains("pexels")) return "https://www.pexels.com/api/new/";
         if (low.contains("pixabay")) return "https://pixabay.com/api/docs/";
         if (low.contains("replicate")) return "https://replicate.com/account/api-tokens";
+        if (low.contains("fal")) return "https://fal.ai/dashboard/keys";
+        if (low.contains("wireflow")) return "https://www.wireflow.ai/";
+        if (low.contains("wavespeed")) return "https://wavespeed.ai/";
+        if (low.contains("minimax") || low.contains("hailuo")) return "https://platform.minimax.io/";
+        if (low.contains("302")) return "https://302.ai/";
+        if (low.contains("piapi")) return "https://piapi.ai/workspace";
+        if (low.contains("eachlabs")) return "https://www.eachlabs.ai/";
+        if (low.contains("kie")) return "https://kie.ai/api-key";
+        if (low.contains("luma")) return "https://lumalabs.ai/dream-machine/api/keys";
+        if (low.contains("pollinations")) return "https://enter.pollinations.ai/keys";
         if (!s.contains(" ") && s.contains(".")) return "https://" + s;
         return "";
     }
@@ -1081,9 +1091,24 @@ public class MiniBrowserActivity extends Activity {
             if (key.startsWith("sk-ant-")) return "anthropic";
             if (key.startsWith("pplx-")) return "perplexity";
             if (key.startsWith("r8_")) return "replicate";
+            if (key.startsWith("wsk_live_")) return "wavespeed";
+            if (key.startsWith("smk_")) return "eachlabs";
+            if (key.startsWith("luma-api-")) return "luma";
+            if (key.startsWith("sk-api-")) return "minimax";
+            if (key.startsWith("fal_") || key.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}:[0-9a-fA-F]{20,}")) return "fal";
             if (key.startsWith("sk_")) return combined.contains("eleven") ? "elevenlabs" : "elevenlabs";
             if (key.startsWith("sk-proj-")) return "openai";
+            if (key.startsWith("sk-") && combined.contains("wireflow")) return "wireflow";
+            if (key.startsWith("sk-") && combined.contains("302")) return "302ai";
         }
+        if (combined.contains("wireflow")) return "wireflow";
+        if (combined.contains("wavespeed")) return "wavespeed";
+        if (combined.contains("minimax") || combined.contains("hailuo")) return "minimax";
+        if (combined.contains("302.ai") || combined.contains("302ai")) return "302ai";
+        if (combined.contains("piapi")) return "piapi";
+        if (combined.contains("eachlabs")) return "eachlabs";
+        if (combined.contains("kie.ai") || combined.contains(" kie ")) return "kie";
+        if (combined.contains("luma")) return "luma";
         if (combined.contains("aistudio") || combined.contains("gemini") || combined.contains("makersuite")) return "gemini";
         if (combined.contains("groq")) return "groq";
         if (combined.contains("openrouter")) return "openrouter";
@@ -1098,6 +1123,9 @@ public class MiniBrowserActivity extends Activity {
         if (combined.contains("anthropic")) return "anthropic";
         if (combined.contains("pexels")) return "pexels";
         if (combined.contains("pixabay")) return "pixabay";
+        if (combined.contains("replicate")) return "replicate";
+        if (combined.contains("fal.ai") || combined.contains(" fal ")) return "fal";
+        if (combined.contains("pollinations")) return "pollinations";
         if (combined.contains("openai")) return "openai";
         if (combined.contains("together")) return "together";
         return "custom";
@@ -1117,7 +1145,12 @@ public class MiniBrowserActivity extends Activity {
             Pattern.compile("\\b(nvapi-[0-9A-Za-z_-]{20,})\\b"),
             Pattern.compile("\\b(csk-[0-9A-Za-z_-]{20,})\\b"),
             Pattern.compile("\\b(pplx-[0-9A-Za-z]{20,})\\b"),
-            Pattern.compile("\\b(r8_[0-9A-Za-z]{20,})\\b")
+            Pattern.compile("\\b(r8_[0-9A-Za-z]{20,})\\b"),
+            Pattern.compile("\\b(wsk_live_[0-9A-Za-z_-]{16,})\\b"),
+            Pattern.compile("\\b(smk_[0-9A-Za-z_-]{16,})\\b"),
+            Pattern.compile("\\b(luma-api-[0-9A-Za-z_-]{16,})\\b"),
+            Pattern.compile("\\b(sk-api-[0-9A-Za-z_-]{24,})\\b"),
+            Pattern.compile("\\b(fal_[0-9A-Za-z_:-]{16,}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}:[0-9a-fA-F]{20,})\\b")
     };
 
     public static String findValidKeyInText(String text) {
@@ -1204,7 +1237,7 @@ public class MiniBrowserActivity extends Activity {
                 "if(v) blobs.push(v);" +
                 "});" +
                 "var joined=blobs.join(' \\n ');" +
-                "var pats=[/\\b(AIza[0-9A-Za-z_-]{33,})\\b/,/\\b(AQ\\.[0-9A-Za-z_-]{40,})\\b/,/\\b(sk-or-v1-[0-9A-Za-z]{40,})\\b/,/\\b(gsk_[0-9A-Za-z]{36,})\\b/,/\\b((?:github_pat|ghp|gho)_[0-9A-Za-z_]{25,})\\b/,/\\b(vck_[0-9A-Za-z]{20,})\\b/,/\\b(sk-ant-[0-9A-Za-z_-]{24,})\\b/,/\\b(sk-(?:proj-)?[0-9A-Za-z_-]{24,})\\b/,/\\b(sk_[0-9A-Za-z]{24,})\\b/,/\\b(hf_[0-9A-Za-z]{20,})\\b/,/\\b(nvapi-[0-9A-Za-z_-]{20,})\\b/,/\\b(csk-[0-9A-Za-z_-]{20,})\\b/,/\\b(pplx-[0-9A-Za-z]{20,})\\b/,/\\b(r8_[0-9A-Za-z]{20,})\\b/];" +
+                "var pats=[/\\b(AIza[0-9A-Za-z_-]{33,})\\b/,/\\b(AQ\\.[0-9A-Za-z_-]{40,})\\b/,/\\b(sk-or-v1-[0-9A-Za-z]{40,})\\b/,/\\b(gsk_[0-9A-Za-z]{36,})\\b/,/\\b((?:github_pat|ghp|gho)_[0-9A-Za-z_]{25,})\\b/,/\\b(vck_[0-9A-Za-z]{20,})\\b/,/\\b(sk-ant-[0-9A-Za-z_-]{24,})\\b/,/\\b(sk-(?:proj-)?[0-9A-Za-z_-]{24,})\\b/,/\\b(sk_[0-9A-Za-z]{24,})\\b/,/\\b(hf_[0-9A-Za-z]{20,})\\b/,/\\b(nvapi-[0-9A-Za-z_-]{20,})\\b/,/\\b(csk-[0-9A-Za-z_-]{20,})\\b/,/\\b(pplx-[0-9A-Za-z]{20,})\\b/,/\\b(r8_[0-9A-Za-z]{20,})\\b/,/\\b(wsk_live_[0-9A-Za-z_-]{16,})\\b/,/\\b(smk_[0-9A-Za-z_-]{16,})\\b/,/\\b(luma-api-[0-9A-Za-z_-]{16,})\\b/,/\\b(sk-api-[0-9A-Za-z_-]{24,})\\b/,/\\b(fal_[0-9A-Za-z_:-]{16,})\\b/];" +
                 "for(var i=0;i<pats.length;i++){var m=joined.match(pats[i]);if(m&&m[1]&&m[1].indexOf('...')<0&&m[1].indexOf('***')<0&&m[1].indexOf('•••')<0){return JSON.stringify({key:m[1],url:location.href});}}" +
                 "var nameInp=Array.from(document.querySelectorAll('input[type=\"text\"],input:not([type])')).find(function(inp){" +
                 "var ph=((inp.placeholder||'')+' '+(inp.getAttribute('aria-label')||'')+' '+(inp.name||'')).toLowerCase();" +

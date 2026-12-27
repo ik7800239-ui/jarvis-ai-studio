@@ -63,7 +63,7 @@ public class OAuthRedirectActivity extends Activity {
             final String msg;
             if (uriStr.contains("ig_callback")) {
                 msg = OAuthManager.handleInstagramCode(this, prefs, code);
-            } else if ("google_suite".equals(state)) {
+            } else if ("google_suite".equals(state) || "google_basic".equals(state)) {
                 msg = OAuthManager.handleGoogleWorkspaceCode(this, prefs, code);
             } else {
                 msg = OAuthManager.handleYouTubeCode(this, prefs, code);

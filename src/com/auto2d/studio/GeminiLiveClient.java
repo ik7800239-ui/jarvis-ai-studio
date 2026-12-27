@@ -1181,6 +1181,14 @@ public class GeminiLiveClient {
                             .put("open_ui", prop("BOOLEAN", "True to also bring JarvisOS UI to the foreground")),
                     new String[]{"prompt"}));
 
+            decls.put(decl("jarvis_os_mcp_call",
+                    "Invoke connected JarvisOS Companion MCP tools directly (`jarvis_os_status`, `jarvis_os_mcp_search`, `jarvis_os_mcp_call`, `jarvis_os_terminal`, `jarvis_os_coder`, `jarvis_os_create_video`, `jarvis_os_social_schedule`) across all 26,888+ MCPs & workspace tools.",
+                    new JSONObject()
+                            .put("method", prop("STRING", "MCP JSON-RPC method: tools/list or tools/call (default tools/call)"))
+                            .put("tool_name", prop("STRING", "JarvisOS MCP tool name (e.g. jarvis_os_mcp_call, jarvis_os_mcp_search, jarvis_os_status, jarvis_os_terminal, jarvis_os_social_schedule)"))
+                            .put("args_json", prop("STRING", "JSON object string of tool arguments")),
+                    new String[]{"tool_name"}));
+
             decls.put(decl("analyze_link",
                     "Inspect any YouTube video URL, website link, or online page to extract title, description, transcript, design colors, and structure when the user asks to understand or recreate it.",
                     new JSONObject()

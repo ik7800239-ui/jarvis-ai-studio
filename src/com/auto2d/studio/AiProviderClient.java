@@ -126,8 +126,9 @@ public class AiProviderClient {
     }
 
     public static boolean hasAnyRemoteProvider(StudioPrefs prefs) {
+        if (prefs == null) return false;
         String active = prefs.getActiveAiProvider();
-        if ("pollinations".equals(active)) return true;
+        if ("pollinations".equals(active) || prefs.isAiFallbackEnabled()) return true;
         if (!prefs.getGeminiKeyPool().isEmpty()) return true;
         try {
             JSONObject all = new JSONObject(prefs.getAiProvidersJson());

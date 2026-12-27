@@ -16,6 +16,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Locale;
 
@@ -28,12 +32,23 @@ public class StudioWebBridge {
     private StoryScript currentScript;
     private volatile boolean coreHttpOnlineCached = false;
     private volatile long lastCoreProbeAtMs = 0L;
+    private static volatile java.lang.ref.WeakReference<MainActivity> activeUiRef = new java.lang.ref.WeakReference<>(null);
 
     public StudioWebBridge(MainActivity act, StudioPrefs prefs) {
         this.act = act;
         this.prefs = prefs;
+        activeUiRef = new java.lang.ref.WeakReference<>(act);
         this.currentScript = StoryScript.fromSavedOrBank(prefs);
         probeCoreHealthAsyncIfStale(true);
+    }
+
+    public static void notifyCompanionMcpChanged() {
+        try {
+            MainActivity a = activeUiRef.get();
+            if (a != null) {
+                a.emitJs("window.Auto2D && window.Auto2D.loadMcpConnectors();window.refreshState && window.refreshState();");
+            }
+        } catch (Exception ignored) {}
     }
 
     private void probeCoreHealthAsyncIfStale(boolean force) {
@@ -95,6 +110,8 @@ public class StudioWebBridge {
 
             // Accounts & OAuth status
             root.put("googleConnected", prefs.isGoogleWorkspaceConnected());
+            root.put("googleBasicConnected", prefs.isGoogleBasicConnected());
+            root.put("googleScopes", prefs.getGoogleScopes());
             root.put("googleEmail", prefs.getGoogleEmail());
             root.put("googleName", prefs.getGoogleName());
             root.put("ytConnected", prefs.isYtConnected());
@@ -147,12 +164,28 @@ public class StudioWebBridge {
             root.put("videoProvider", prefs.getVideoProvider());
             root.put("pexelsKey", prefs.getPexelsKey());
             root.put("pixabayKey", prefs.getPixabayKey());
+            root.put("klipyKey", prefs.getKlipyKey());
+            root.put("giphyKey", prefs.getGiphyKey());
             root.put("hfVideoToken", prefs.getHfVideoToken());
             root.put("hfVideoModel", prefs.getHfVideoModel());
             root.put("veoModel", prefs.getVeoModel());
+            root.put("falKey", prefs.getFalKey());
+            root.put("falVideoModel", prefs.getFalVideoModel());
+            root.put("replicateKey", prefs.getReplicateKey());
+            root.put("replicateVideoModel", prefs.getReplicateVideoModel());
+            root.put("pollinationsKey", prefs.getPollinationsKey());
+            root.put("pollinationsVideoModel", prefs.getPollinationsVideoModel());
             root.put("customVideoUrl", prefs.getCustomVideoUrl());
             root.put("customVideoKey", prefs.getCustomVideoKey());
             root.put("customVideoModel", prefs.getCustomVideoModel());
+            root.put("wireflowWorkflowId", prefs.getWireflowWorkflowId());
+            for (String[] vp : new String[][]{
+                {"wireflowKey", "wireflow"}, {"kieKey", "kie"}, {"wavespeedKey", "wavespeed"},
+                {"piapiKey", "piapi"}, {"eachlabsKey", "eachlabs"}, {"minimaxKey", "minimax"},
+                {"ai302Key", "302ai"}, {"lumaKey", "luma"}
+            }) {
+                root.put(vp[0], prefs.getNamedVideoKey(vp[1]));
+            }
 
             root.put("narrateSteps", prefs.isNarrateSteps());
             root.put("continuousFollowUp", prefs.isContinuousFollowUp());
@@ -237,6 +270,22 @@ public class StudioWebBridge {
             root.put("termuxHttpUrl", prefs.getTermuxHttpUrl());
             root.put("jarvisEnabled", prefs.isJarvisEnabled());
             root.put("jarvisRunning", JarvisForegroundService.isServiceRunning());
+            boolean josInst = false;
+            try {
+                act.getPackageManager().getPackageInfo("com.israil.jarvisos", 0);
+                josInst = true;
+            } catch (Exception ignored) {}
+            boolean josConn = false;
+            int josToolsCnt = 0;
+            JSONObject josSpec = findStandaloneMcpSpec("jarvis_os", null);
+            if (josSpec != null && josSpec.optBoolean("connected", false)) {
+                josConn = true;
+                JSONArray jt = josSpec.optJSONArray("tools");
+                josToolsCnt = jt != null ? jt.length() : 0;
+            }
+            root.put("jarvisOsInstalled", josInst);
+            root.put("jarvisOsMcpConnected", josConn && josInst);
+            root.put("jarvisOsMcpToolCount", josToolsCnt);
             boolean wsConn = JarvisForegroundService.isBridgeConnected();
             probeCoreHealthAsyncIfStale(false);
             root.put("bridgeConnected", wsConn);
@@ -366,12 +415,28 @@ public class StudioWebBridge {
             if (j.has("videoProvider")) prefs.setVideoProvider(j.getString("videoProvider"));
             if (j.has("pexelsKey")) prefs.setPexelsKey(j.getString("pexelsKey"));
             if (j.has("pixabayKey")) prefs.setPixabayKey(j.getString("pixabayKey"));
+            if (j.has("klipyKey")) prefs.setKlipyKey(j.getString("klipyKey"));
+            if (j.has("giphyKey")) prefs.setGiphyKey(j.getString("giphyKey"));
             if (j.has("hfVideoToken")) prefs.setHfVideoToken(j.getString("hfVideoToken"));
             if (j.has("hfVideoModel")) prefs.setHfVideoModel(j.getString("hfVideoModel"));
             if (j.has("veoModel")) prefs.setVeoModel(j.getString("veoModel"));
+            if (j.has("falKey")) prefs.setFalKey(j.getString("falKey"));
+            if (j.has("falVideoModel")) prefs.setFalVideoModel(j.getString("falVideoModel"));
+            if (j.has("replicateKey")) prefs.setReplicateKey(j.getString("replicateKey"));
+            if (j.has("replicateVideoModel")) prefs.setReplicateVideoModel(j.getString("replicateVideoModel"));
+            if (j.has("pollinationsKey")) prefs.setPollinationsKey(j.getString("pollinationsKey"));
+            if (j.has("pollinationsVideoModel")) prefs.setPollinationsVideoModel(j.getString("pollinationsVideoModel"));
             if (j.has("customVideoUrl")) prefs.setCustomVideoUrl(j.getString("customVideoUrl"));
             if (j.has("customVideoKey")) prefs.setCustomVideoKey(j.getString("customVideoKey"));
             if (j.has("customVideoModel")) prefs.setCustomVideoModel(j.getString("customVideoModel"));
+            if (j.has("wireflowWorkflowId")) prefs.setWireflowWorkflowId(j.getString("wireflowWorkflowId"));
+            for (String[] vp : new String[][]{
+                {"wireflowKey", "wireflow"}, {"kieKey", "kie"}, {"wavespeedKey", "wavespeed"},
+                {"piapiKey", "piapi"}, {"eachlabsKey", "eachlabs"}, {"minimaxKey", "minimax"},
+                {"ai302Key", "302ai"}, {"lumaKey", "luma"}
+            }) {
+                if (j.has(vp[0])) prefs.setNamedVideoKey(vp[1], j.getString(vp[0]));
+            }
 
             if (j.has("narrateSteps")) prefs.setNarrateSteps(j.getBoolean("narrateSteps"));
             if (j.has("continuousFollowUp")) prefs.setContinuousFollowUp(j.getBoolean("continuousFollowUp"));
@@ -2151,6 +2216,7 @@ public class StudioWebBridge {
 
     private JSONArray buildStandaloneCatalogJsonArray() {
         String[][] catalog = new String[][]{
+                {"jarvis_os", "JarvisOS IDE & 26,888+ MCPs (Companion MCP)", "dev", "mcp://com.israil.jarvisos.mcp.provider", "", "X-Companion-Sig", "", "Mutual local MCP link to JarvisOS APK (Coding, Terminal, 26,888+ MCPs, Video Engine & Social Auto)"},
                 {"github", "GitHub", "dev", "https://api.githubcopilot.com/mcp/", "https://github.com/settings/tokens/new?scopes=repo,read:user&description=JARVIS%20Assistant", "Authorization", "Bearer ", "Repos, PRs, Issues & Code Search via GitHub MCP"},
                 {"vercel", "Vercel", "dev", "https://mcp.vercel.com/", "https://vercel.com/account/tokens", "Authorization", "Bearer ", "Deployments, projects & build logs"},
                 {"notion", "Notion", "productivity", "https://mcp.notion.com/mcp", "https://www.notion.so/my-integrations", "Authorization", "Bearer ", "Search, read & create Notion pages, docs and databases"},
@@ -2168,7 +2234,15 @@ public class StudioWebBridge {
                 {"intercom", "Intercom", "business", "https://mcp.intercom.com/mcp", "https://app.intercom.com/", "Authorization", "Bearer ", "Search customer conversations, contacts & support tickets"},
                 {"zapier", "Zapier MCP", "productivity", "https://mcp.zapier.com/api/mcp/mcp", "https://zapier.com/", "Authorization", "Bearer ", "Connect & automate 8,000+ apps via Zapier Actions"},
                 {"apify", "Apify Actors", "search", "https://mcp.apify.com", "https://console.apify.com/account/integrations", "Authorization", "Bearer ", "Run 4,000+ cloud web scrapers & crawlers"},
-                {"tavily", "Tavily Search", "search", "https://mcp.tavily.com/mcp", "https://app.tavily.com/", "Authorization", "Bearer ", "Real-time AI web search, news & webpage extraction"}
+                {"tavily", "Tavily Search", "search", "https://mcp.tavily.com/mcp", "https://app.tavily.com/", "Authorization", "Bearer ", "Real-time AI web search, news & webpage extraction"},
+                {"fal", "fal.ai Video MCP", "design", "https://mcp.fal.ai/mcp-relay", "https://fal.ai/dashboard/keys", "Authorization", "Bearer ", "1-Click OAuth AI Video Generation (Wan2.1, Kling, Veo, LTX)"},
+                {"replicate", "Replicate Video MCP", "design", "https://mcp.replicate.com/mcp", "https://replicate.com/account/api-tokens", "Authorization", "Bearer ", "1-Click OAuth Replicate Cloud AI Video & Models MCP"},
+                {"runway", "Runway Gen-4 MCP", "design", "https://mcp.runwayml.com/mcp", "https://app.runwayml.com/settings/api-keys", "Authorization", "Bearer ", "1-Click OAuth Runway Gen-4 / Act-One AI Video MCP"},
+                {"higgsfield", "Higgsfield Video MCP", "design", "https://mcp.higgsfield.ai/mcp", "https://higgsfield.ai/", "Authorization", "Bearer ", "1-Click OAuth Cinematic Camera & Viral Reels AI Video MCP"},
+                {"apipod", "ApiPod Video MCP", "design", "https://api.apipod.ai/mcp", "https://apipod.ai/", "Authorization", "Bearer ", "1-Click OAuth Multi-Model Video & Image Generation MCP"},
+                {"huggingface", "HuggingFace", "dev", "https://huggingface.co/mcp", "https://huggingface.co/settings/tokens", "Authorization", "Bearer ", "AI Models, Spaces, Wan2.1 Video & Datasets"},
+                {"google_drive", "Google Drive", "productivity", "https://www.googleapis.com/drive/v3", "", "Authorization", "Bearer ", "Search, read & upload Drive files via Google OAuth"},
+                {"google_search_console", "Search Console", "search", "https://www.googleapis.com/webmasters/v3", "", "Authorization", "Bearer ", "Indexing, sitemaps & SEO search analytics via Google OAuth"}
         };
 
         java.util.LinkedHashMap<String, JSONObject> map = new java.util.LinkedHashMap<>();
@@ -2178,7 +2252,7 @@ public class StudioWebBridge {
                         .put("id", row[0])
                         .put("name", row[1])
                         .put("category", row[2])
-                        .put("transport", "http")
+                        .put("transport", "jarvis_os".equals(row[0]) ? "companion_mcp" : "http")
                         .put("serverUrl", row[3])
                         .put("tokenHintUrl", row[4])
                         .put("headerName", row[5])
@@ -2336,6 +2410,12 @@ public class StudioWebBridge {
                         .put("name", name)
                         .put("toolCount", toolsArr.length())
                         .put("tools", toolsArr);
+            }
+
+            // Before requiring manual token paste, check if this HTTP MCP supports RFC 9728 + RFC 7591 OAuth + PKCE
+            if (token.isEmpty() && url.startsWith("http")) {
+                JSONObject oauthRes = tryStartDirectHttpMcpOAuth(connSpec, url, id, name);
+                if (oauthRes != null) return oauthRes;
             }
 
             // Auth required / OAuth protected MCP -> offer instant Token Paste + In-App Sign-In + Termux Start Helper
@@ -2627,9 +2707,197 @@ public class StudioWebBridge {
         }).start();
     }
 
+    private JSONObject tryStartDirectHttpMcpOAuth(JSONObject connSpec, String mcpUrl, String id, String name) {
+        try {
+            Uri parsed = Uri.parse(mcpUrl);
+            String scheme = parsed.getScheme() == null ? "https" : parsed.getScheme();
+            String host = parsed.getHost();
+            if (host == null || host.isEmpty()) return null;
+            int portNum = parsed.getPort();
+            String origin = scheme + "://" + host + (portNum > 0 ? (":" + portNum) : "");
+            String path = parsed.getPath() == null ? "" : parsed.getPath();
+
+            JSONObject prm = null;
+            String[] prmUrls = path.isEmpty() || "/".equals(path)
+                    ? new String[]{origin + "/.well-known/oauth-protected-resource"}
+                    : new String[]{origin + "/.well-known/oauth-protected-resource" + path, origin + "/.well-known/oauth-protected-resource"};
+            for (String pu : prmUrls) {
+                HttpJson.Resp r = HttpJson.get(pu, null, 7000);
+                if (r.ok && r.body != null && r.body.trim().startsWith("{")) {
+                    prm = new JSONObject(r.body);
+                    break;
+                }
+            }
+
+            String asBase = origin;
+            if (prm != null && prm.has("authorization_servers")) {
+                JSONArray asArr = prm.optJSONArray("authorization_servers");
+                if (asArr != null && asArr.length() > 0) {
+                    String candidate = asArr.optString(0, "").trim();
+                    if (!candidate.isEmpty()) asBase = candidate;
+                }
+            }
+            asBase = asBase.replaceAll("/+$", "");
+
+            JSONObject meta = null;
+            for (String mu : new String[]{asBase + "/.well-known/oauth-authorization-server", asBase + "/.well-known/openid-configuration"}) {
+                HttpJson.Resp r = HttpJson.get(mu, null, 7000);
+                if (r.ok && r.body != null && r.body.trim().startsWith("{")) {
+                    meta = new JSONObject(r.body);
+                    break;
+                }
+            }
+            if (meta == null) return null;
+
+            String authEp = meta.optString("authorization_endpoint", "").trim();
+            String tokEp = meta.optString("token_endpoint", "").trim();
+            String regEp = meta.optString("registration_endpoint", "").trim();
+            if (authEp.isEmpty() || tokEp.isEmpty() || regEp.isEmpty()) return null;
+
+            byte[] rand = new byte[32];
+            new SecureRandom().nextBytes(rand);
+            String verifier = Base64.encodeToString(rand, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+            byte[] dig = MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII));
+            String challenge = Base64.encodeToString(dig, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+            byte[] stBytes = new byte[12];
+            new SecureRandom().nextBytes(stBytes);
+            String state = Base64.encodeToString(stBytes, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+
+            final java.net.ServerSocket ss = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"));
+            ss.setSoTimeout(180000);
+            int cbPort = ss.getLocalPort();
+            final String redirectUri = "http://127.0.0.1:" + cbPort + "/oauth/mcp-callback";
+
+            JSONObject regBody = new JSONObject()
+                    .put("client_name", "JARVIS AI Android")
+                    .put("redirect_uris", new JSONArray().put(redirectUri))
+                    .put("grant_types", new JSONArray().put("authorization_code").put("refresh_token"))
+                    .put("response_types", new JSONArray().put("code"))
+                    .put("token_endpoint_auth_method", "none");
+            HttpJson.Resp rr = HttpJson.postJson(regEp, null, regBody.toString(), 9000);
+            if (!rr.ok || rr.body == null || !rr.body.trim().startsWith("{")) {
+                try { ss.close(); } catch (Exception ignored) {}
+                return null;
+            }
+            JSONObject regJson = new JSONObject(rr.body);
+            final String clientId = regJson.optString("client_id", "").trim();
+            final String clientSecret = regJson.optString("client_secret", "").trim();
+            if (clientId.isEmpty()) {
+                try { ss.close(); } catch (Exception ignored) {}
+                return null;
+            }
+
+            StringBuilder authSb = new StringBuilder(authEp);
+            authSb.append(authEp.contains("?") ? "&" : "?")
+                    .append("response_type=code")
+                    .append("&client_id=").append(URLEncoder.encode(clientId, "UTF-8"))
+                    .append("&redirect_uri=").append(URLEncoder.encode(redirectUri, "UTF-8"))
+                    .append("&state=").append(URLEncoder.encode(state, "UTF-8"))
+                    .append("&code_challenge=").append(URLEncoder.encode(challenge, "UTF-8"))
+                    .append("&code_challenge_method=S256");
+            String prmRes = prm != null ? prm.optString("resource", "").trim() : "";
+            if (!prmRes.isEmpty()) {
+                authSb.append("&resource=").append(URLEncoder.encode(prmRes, "UTF-8"));
+            }
+
+            final String expectedState = state;
+            final String tokenEndpoint = tokEp;
+            final String verifierFinal = verifier;
+            final JSONObject specCopy = new JSONObject(connSpec.toString());
+            new Thread(() -> {
+                try (java.net.ServerSocket server = ss;
+                     java.net.Socket sock = server.accept()) {
+                    sock.setSoTimeout(8000);
+                    java.io.BufferedReader br = new java.io.BufferedReader(
+                            new java.io.InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8));
+                    String reqLine = br.readLine();
+                    while (true) {
+                        String hdrLn = br.readLine();
+                        if (hdrLn == null || hdrLn.isEmpty()) break;
+                    }
+                    String code = "";
+                    String gotState = "";
+                    String oauthErr = "";
+                    if (reqLine != null) {
+                        String[] parts = reqLine.split("\\s+");
+                        if (parts.length >= 2) {
+                            Uri cbUri = Uri.parse("http://127.0.0.1" + parts[1]);
+                            String qCode = cbUri.getQueryParameter("code");
+                            String qSt = cbUri.getQueryParameter("state");
+                            String qEr = cbUri.getQueryParameter("error");
+                            if (qCode != null) code = qCode;
+                            if (qSt != null) gotState = qSt;
+                            if (qEr != null) oauthErr = qEr;
+                        }
+                    }
+
+                    boolean okFlow = !code.isEmpty() && expectedState.equals(gotState);
+                    if (okFlow) {
+                        java.util.Map<String, String> form = new java.util.HashMap<>();
+                        form.put("grant_type", "authorization_code");
+                        form.put("code", code);
+                        form.put("redirect_uri", redirectUri);
+                        form.put("client_id", clientId);
+                        form.put("code_verifier", verifierFinal);
+                        if (!clientSecret.isEmpty()) form.put("client_secret", clientSecret);
+                        HttpJson.Resp tr = HttpJson.postForm(tokenEndpoint, null, form, 12000);
+                        String accessToken = "";
+                        if (tr.ok && tr.body != null && tr.body.trim().startsWith("{")) {
+                            accessToken = new JSONObject(tr.body).optString("access_token", "").trim();
+                        }
+                        if (!accessToken.isEmpty()) {
+                            specCopy.put("bearerToken", accessToken);
+                            specCopy.put("hasAuthToken", true);
+                            specCopy.put("enabled", true);
+                            specCopy.put("connected", true);
+                            specCopy.put("standalone", true);
+                            specCopy.put("dirtySync", true);
+                            prefs.saveStandaloneMcp(specCopy);
+                            probeDirectHttpMcpConnect(specCopy);
+                            toast("✅ " + name + " MCP 1-Click OAuth से कनेक्ट हो गया!");
+                            loadMcpConnectors();
+                        } else {
+                            okFlow = false;
+                            oauthErr = "Token exchange failed";
+                        }
+                    }
+
+                    String htmlOut = "<!doctype html><html><body style='background:#070B18;color:#F8FAFC;font-family:sans-serif;text-align:center;padding:40px'>"
+                            + (okFlow ? "<h2>✅ " + android.text.TextUtils.htmlEncode(name) + " Connected!</h2><p>You can close this window and return to JARVIS AI.</p>"
+                                      : "<h2>⚠️ Connection Issue</h2><p>" + android.text.TextUtils.htmlEncode(oauthErr.isEmpty() ? "Authorization cancelled" : oauthErr) + "</p>")
+                            + "</body></html>";
+                    byte[] bodyBytes = htmlOut.getBytes(StandardCharsets.UTF_8);
+                    java.io.OutputStream os = sock.getOutputStream();
+                    os.write(("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " + bodyBytes.length + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+                    os.write(bodyBytes);
+                    os.flush();
+                } catch (Exception ignored) {
+                    try { ss.close(); } catch (Exception ignored2) {}
+                }
+            }, "McpOAuthLoopback-" + id).start();
+
+            return new JSONObject()
+                    .put("success", true)
+                    .put("mode", "browser_oauth")
+                    .put("id", id)
+                    .put("name", name)
+                    .put("authUrl", authSb.toString());
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    @JavascriptInterface
+    public void connectGoogleBasic() {
+        toast("🌐 Google Sign-In खुल रहा है...");
+        if (!OAuthManager.launchGoogleBasicOAuth(act, prefs)) {
+            toast("ब्राउज़र खोलने में समस्या आई — Google Client ID जांचें");
+        }
+    }
+
     @JavascriptInterface
     public void connectGoogleWorkspace() {
-        toast("🌐 Google Sign-In ब्राउज़र में खुल रहा है...");
+        toast("🌐 Google Drive & Search Console Sign-In खुल रहा है...");
         if (!OAuthManager.launchGoogleWorkspaceOAuth(act, prefs)) {
             toast("ब्राउज़र खोलने में समस्या आई — YouTube/Google Client ID जांचें");
         }
@@ -2645,8 +2913,97 @@ public class StudioWebBridge {
         toast("Google Workspace डिस्कनेक्ट किया गया");
     }
 
+    private JSONObject probeCompanionJarvisOsMcp() {
+        JSONObject out = new JSONObject();
+        try {
+            android.content.pm.PackageManager pm = act.getPackageManager();
+            boolean installed = false;
+            try {
+                pm.getPackageInfo("com.israil.jarvisos", 0);
+                installed = true;
+            } catch (Exception ignored) {}
+            if (!installed) {
+                return out.put("success", false).put("mode", "companion_missing").put("id", "jarvis_os")
+                        .put("name", "JarvisOS IDE & MCPs")
+                        .put("error", "JarvisOS APK (com.israil.jarvisos) install nahi hai — pehle JarvisOS install karein.");
+            }
+            if (pm.resolveContentProvider("com.israil.jarvisos.mcp.provider", 0) == null) {
+                return out.put("success", false).put("mode", "companion_update").put("id", "jarvis_os")
+                        .put("name", "JarvisOS IDE & MCPs")
+                        .put("error", "JarvisOS v8.4.3+ update install karein taaki mutual MCP provider active ho.");
+            }
+            if (pm.checkSignatures(act.getPackageName(), "com.israil.jarvisos") != android.content.pm.PackageManager.SIGNATURE_MATCH) {
+                return out.put("success", false).put("mode", "signature_mismatch").put("id", "jarvis_os")
+                        .put("error", "APK signing certificate mismatch between JARVIS AI and JarvisOS.");
+            }
+            Uri uri = Uri.parse("content://com.israil.jarvisos.mcp.provider");
+            JSONObject initRpc = new JSONObject().put("jsonrpc", "2.0").put("id", 1).put("method", "initialize")
+                    .put("params", new JSONObject().put("protocolVersion", "2024-11-05")
+                            .put("clientInfo", new JSONObject().put("name", "jarvis-ai").put("version", JarvisAuthContentProvider.SERVER_VERSION)));
+            act.getContentResolver().call(uri, "mcp_rpc", initRpc.toString(), null);
+            JSONObject listRpc = new JSONObject().put("jsonrpc", "2.0").put("id", 2).put("method", "tools/list").put("params", new JSONObject());
+            android.os.Bundle listB = act.getContentResolver().call(uri, "mcp_rpc", listRpc.toString(), null);
+            JSONArray toolsArr = new JSONArray();
+            if (listB != null) {
+                String js = listB.getString("json", "{}");
+                if (js.trim().startsWith("{")) {
+                    JSONObject parsed = new JSONObject(js);
+                    if (parsed.has("result") && parsed.getJSONObject("result").has("tools")) {
+                        toolsArr = parsed.getJSONObject("result").getJSONArray("tools");
+                    }
+                }
+            }
+            JSONObject handPayload = new JSONObject()
+                    .put("companion_pkg", act.getPackageName())
+                    .put("tools", JarvisAuthContentProvider.buildMcpToolsList());
+            act.getContentResolver().call(uri, "mcp_handshake", handPayload.toString(), null);
+
+            JSONObject saved = findStandaloneMcpSpec("jarvis_os", new JSONObject()
+                    .put("id", "jarvis_os")
+                    .put("enabled", true)
+                    .put("connected", true)
+                    .put("hasAuthToken", true)
+                    .put("lastStatus", "online")
+                    .put("tools", toolsArr)
+                    .put("standalone", true));
+            prefs.saveStandaloneMcp(saved);
+            return out.put("success", true)
+                    .put("mode", "direct_connected")
+                    .put("id", "jarvis_os")
+                    .put("name", "JarvisOS IDE & 26,888+ MCPs")
+                    .put("toolCount", toolsArr.length())
+                    .put("tools", toolsArr)
+                    .put("message", "✅ JarvisOS aur JARVIS AI mutually MCP ki tarah connect ho gaye (" + toolsArr.length() + " tools)!");
+        } catch (Exception e) {
+            try { return out.put("success", false).put("error", String.valueOf(e.getMessage())); }
+            catch (Exception ignored) { return out; }
+        }
+    }
+
+    @JavascriptInterface
+    public void connectJarvisOsMcp() {
+        toast("🔗 Connecting JarvisOS as MCP...");
+        new Thread(() -> {
+            JSONObject res = probeCompanionJarvisOsMcp();
+            boolean ok = res.optBoolean("success", false);
+            toast(ok ? res.optString("message", "✅ JarvisOS MCP Connected!") : res.optString("error", "Connect failed"));
+            act.emitJs("window.onJarvisOsMcpStatus && window.onJarvisOsMcpStatus(" + res.toString() + ");");
+            if (ok) {
+                act.emitJs("window.onMcpOAuthCompleted && window.onMcpOAuthCompleted({id:'jarvis_os',name:'JarvisOS MCP'});");
+                loadMcpConnectors();
+            } else {
+                act.emitJs("window.onMcpConnectFlowResult && window.onMcpConnectFlowResult(" + res.toString() + ");");
+            }
+            act.emitJs("window.refreshState && window.refreshState();");
+        }).start();
+    }
+
     @JavascriptInterface
     public void connectAppStoreMcp(String id) {
+        if ("jarvis_os".equals(id)) {
+            connectJarvisOsMcp();
+            return;
+        }
         toast("🔗 " + id + " से कनेक्ट हो रहा है...");
         new Thread(() -> {
             try {
@@ -2675,6 +3032,10 @@ public class StudioWebBridge {
                     // If server WAS online and returned HTTP error (not connection refused), report real error OR try direct fallback
                     if (r.code >= 400) {
                         JSONObject fb = probeDirectHttpMcpConnect(findStandaloneMcpSpec(id, null));
+                        if ("browser_oauth".equals(fb.optString("mode", "")) && !fb.optString("authUrl", "").isEmpty()) {
+                            openInAppAuth(fb.getString("authUrl"), fb.optString("name", id));
+                            toast("🔒 ऐप के अंदर ही लॉगिन / Allow दबाएँ!");
+                        }
                         act.emitJs("window.onMcpConnectFlowResult && window.onMcpConnectFlowResult(" + fb.toString() + ");");
                         return;
                     }
@@ -2688,6 +3049,10 @@ public class StudioWebBridge {
                     loadMcpConnectors();
                     return;
                 }
+                if ("browser_oauth".equals(fb.optString("mode", "")) && !fb.optString("authUrl", "").isEmpty()) {
+                    openInAppAuth(fb.getString("authUrl"), fb.optString("name", id));
+                    toast("🔒 Direct Android OAuth खोल दिया गया है — लॉगिन / Allow दबाएँ!");
+                }
                 act.emitJs("window.onMcpConnectFlowResult && window.onMcpConnectFlowResult(" + fb.toString() + ");");
             } catch (Exception e) {
                 toast("Connect error: " + e.getMessage());
@@ -2700,6 +3065,12 @@ public class StudioWebBridge {
         new Thread(() -> {
             try {
                 prefs.removeStandaloneMcp(id);
+                if ("jarvis_os".equals(id)) {
+                    try {
+                        act.getContentResolver().call(Uri.parse("content://com.israil.jarvisos.mcp.provider"), "mcp_disconnect", "jarvis_ai", null);
+                    } catch (Exception ignored) {}
+                    act.emitJs("window.onJarvisOsMcpStatus && window.onJarvisOsMcpStatus({success:true,connected:false});window.refreshState && window.refreshState();");
+                }
                 String base = JarvisForegroundService.resolveActiveCoreUrlOrWake(act, false);
                 if (!base.isEmpty()) {
                     String body = new JSONObject().put("id", id == null ? "" : id).toString();
@@ -2718,6 +3089,10 @@ public class StudioWebBridge {
 
     @JavascriptInterface
     public void testMcpConnector(String id) {
+        if ("jarvis_os".equals(id)) {
+            connectJarvisOsMcp();
+            return;
+        }
         toast("🔌 MCP कनेक्शन टेस्ट हो रहा है: " + id);
         new Thread(() -> {
             try {
@@ -2749,6 +3124,11 @@ public class StudioWebBridge {
         new Thread(() -> {
             try {
                 JSONObject argsObj = (argsJson == null || argsJson.trim().isEmpty()) ? new JSONObject() : new JSONObject(argsJson);
+                if ("jarvis_os".equals(id)) {
+                    JSONObject cr = JarvisForegroundService.callCompanionJarvisOsMcp(act, "tools/call", toolName, argsObj);
+                    act.emitJs("window.onMcpToolCallResult && window.onMcpToolCallResult(" + cr.toString() + ");");
+                    return;
+                }
                 String base = JarvisForegroundService.resolveActiveCoreUrlOrWake(act, false);
                 if (!base.isEmpty()) {
                     String body = new JSONObject().put("id", id).put("toolName", toolName).put("args", argsObj).toString();
@@ -2821,10 +3201,39 @@ public class StudioWebBridge {
     public void inspectMcpCapabilities(String id) {
         new Thread(() -> {
             try {
-                String q = (id == null || id.trim().isEmpty()) ? "" : ("?id=" + java.net.URLEncoder.encode(id.trim(), "UTF-8"));
-                HttpJson.Resp r = HttpJson.get(prefs.getTermuxHttpUrl() + "/api/mcp/connectors/capabilities" + q, null, 8000);
-                String out = (r.ok && r.body != null) ? r.body : new JSONObject().put("success", false).put("error", r.error).toString();
-                act.emitJs("window.onMcpCapabilitiesLoaded && window.onMcpCapabilitiesLoaded(" + out + ");");
+                if ("jarvis_os".equals(id)) {
+                    JSONObject pr = probeCompanionJarvisOsMcp();
+                    JSONObject outObj = new JSONObject()
+                            .put("success", pr.optBoolean("success", false))
+                            .put("id", "jarvis_os")
+                            .put("connector", findStandaloneMcpSpec("jarvis_os", null))
+                            .put("tools", pr.optJSONArray("tools") != null ? pr.optJSONArray("tools") : new JSONArray())
+                            .put("error", pr.optString("error", ""));
+                    act.emitJs("window.onMcpCapabilitiesLoaded && window.onMcpCapabilitiesLoaded(" + outObj.toString() + ");");
+                    return;
+                }
+                String base = JarvisForegroundService.resolveActiveCoreUrlOrWake(act, false);
+                if (!base.isEmpty()) {
+                    String q = (id == null || id.trim().isEmpty()) ? "" : ("?id=" + java.net.URLEncoder.encode(id.trim(), "UTF-8"));
+                    HttpJson.Resp r = HttpJson.get(base + "/api/mcp/connectors/capabilities" + q, null, 8000);
+                    if (r.ok && r.body != null && r.body.trim().startsWith("{")) {
+                        act.emitJs("window.onMcpCapabilitiesLoaded && window.onMcpCapabilitiesLoaded(" + r.body + ");");
+                        return;
+                    }
+                }
+                // Standalone Android fallback when Termux Core (:8080) is offline
+                JSONObject spec = findStandaloneMcpSpec(id, null);
+                JSONObject pr = probeDirectHttpMcpConnect(spec);
+                JSONArray toolsArr = pr.optJSONArray("tools");
+                if (toolsArr == null || toolsArr.length() == 0) toolsArr = spec.optJSONArray("tools");
+                if (toolsArr == null) toolsArr = new JSONArray();
+                JSONObject fbOut = new JSONObject()
+                        .put("success", spec.optBoolean("connected", false) || "direct_connected".equals(pr.optString("mode", "")) || toolsArr.length() > 0)
+                        .put("id", id)
+                        .put("connector", spec)
+                        .put("tools", toolsArr)
+                        .put("error", pr.optString("error", ""));
+                act.emitJs("window.onMcpCapabilitiesLoaded && window.onMcpCapabilitiesLoaded(" + fbOut.toString() + ");");
             } catch (Exception e) {
                 toast("MCP Capabilities error: " + e.getMessage());
             }
@@ -2894,6 +3303,8 @@ public class StudioWebBridge {
                         return;
                     }
                     items = VideoProviderEngine.searchPixabay(prefs.getPixabayKey(), q, 4);
+                } else if ("klipy_gif".equals(providerId) || "giphy_gif".equals(providerId) || "wikimedia_gif".equals(providerId) || "documentary_free".equals(providerId)) {
+                    items = VideoProviderEngine.searchMediaPreviewJson(prefs, providerId, q, ori, 4);
                 } else {
                     items = VideoProviderEngine.searchMediaPreviewJson(providerId, q, ori, 4);
                 }
@@ -3061,6 +3472,190 @@ public class StudioWebBridge {
         }).start();
     }
 
+    @JavascriptInterface
+    public String setVoiceConfig(String ttsProvider, String elevenVoiceId, String jarvisVoice, String elevenKey) {
+        try {
+            if (ttsProvider != null && !ttsProvider.trim().isEmpty()) {
+                prefs.setTtsProvider(ttsProvider.trim());
+            }
+            if (elevenVoiceId != null && !elevenVoiceId.trim().isEmpty()) {
+                prefs.setElevenLabsVoiceId(elevenVoiceId.trim());
+            }
+            if (jarvisVoice != null && !jarvisVoice.trim().isEmpty()) {
+                prefs.setJarvisVoiceName(jarvisVoice.trim());
+            }
+            if (elevenKey != null && !elevenKey.trim().isEmpty()) {
+                prefs.setElevenLabsKey(elevenKey.trim());
+            }
+            act.emitJs("window.refreshStudioState && window.refreshStudioState();");
+            return new JSONObject()
+                .put("ok", true)
+                .put("ttsProvider", prefs.getTtsProvider())
+                .put("elevenLabsVoiceId", prefs.getElevenLabsVoiceId())
+                .put("jarvisVoiceName", prefs.getJarvisVoiceName())
+                .toString();
+        } catch (Exception e) {
+            return "{\"ok\":false,\"error\":" + JSONObject.quote(String.valueOf(e.getMessage())) + "}";
+        }
+    }
+
+    @JavascriptInterface
+    public String getOfflineVoiceStatus() {
+        return OfflineSherpaTts.getStatusJson(act);
+    }
+
+    @JavascriptInterface
+    public String downloadOfflineVoicePack(String packId) {
+        final String pid = (packId == null || packId.trim().isEmpty()) ? "piper_rohan" : packId.trim();
+        new Thread(() -> {
+            java.io.File dir = OfflineSherpaTts.ensurePackInstalled(act, pid, true, (pct, stage) ->
+                act.emitJs("window.onOfflineVoiceProgress && window.onOfflineVoiceProgress("
+                    + JSONObject.quote(pid) + "," + pct + "," + JSONObject.quote(stage) + ");")
+            );
+            boolean ok = dir != null;
+            act.emitJs("window.onOfflineVoiceProgress && window.onOfflineVoiceProgress("
+                + JSONObject.quote(pid) + "," + (ok ? 100 : -1) + ","
+                + JSONObject.quote(ok ? "Offline neural voice ready!" : "Download failed — check network") + ");");
+        }, "jarvis-sherpa-dl").start();
+        return "{\"started\":true}";
+    }
+
+    @JavascriptInterface
+    public String shareChatExport(String mode) {
+        try {
+            JSONArray hist = prefs.getPersistentChatArray();
+            String title = (currentScript != null && currentScript.title != null && !currentScript.title.trim().isEmpty())
+                    ? currentScript.title.trim() : "JARVIS AI Chat";
+            String safeSlug = title.replaceAll("[^a-zA-Z0-9_-]+", "_");
+            if (safeSlug.length() > 28) safeSlug = safeSlug.substring(0, 28);
+            if (safeSlug.isEmpty()) safeSlug = "chat";
+
+            JSONArray slimMsgs = new JSONArray();
+            int startIdx = Math.max(0, hist.length() - 20);
+            for (int i = startIdx; i < hist.length(); i++) {
+                JSONObject m = hist.optJSONObject(i);
+                if (m == null) continue;
+                slimMsgs.put(new JSONObject()
+                    .put("role", m.optString("role", "user"))
+                    .put("content", m.optString("text", m.optString("content", "")))
+                    .put("ts", m.optLong("ts", 0L)));
+            }
+            JSONObject pkg = new JSONObject()
+                .put("ok", true)
+                .put("format", "jarvis_chat_v1")
+                .put("thread", new JSONObject().put("title", title))
+                .put("messages", slimMsgs);
+            String deepB64 = Base64.encodeToString(
+                pkg.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+            String deepUrl = deepB64.length() <= 3400
+                ? ("jarvisai://chat?d=" + deepB64)
+                : "https://jarvis-app-one-amber.vercel.app";
+
+            String mNorm = mode == null ? "html" : mode.trim().toLowerCase(Locale.US);
+            if ("copy_link".equals(mNorm)) {
+                ClipboardManager cm = (ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("JARVIS AI Chat Link", deepUrl));
+                toast("🔗 Chat import link copied!");
+                return new JSONObject().put("ok", true).put("link", deepUrl).put("message", "Open-chat link copied!").toString();
+            }
+
+            if ("portal".equals(mNorm)) {
+                String pText = "JARVIS AI v6.9.7 — Open on any phone (Zero-Key Ready + Mutual JarvisOS MCP + Google Sign-In):\nhttps://ik7800239-ui.github.io/Jarvis-app/";
+                act.runOnUiThread(() -> {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    send.putExtra(Intent.EXTRA_SUBJECT, "JARVIS AI APK & Portal");
+                    send.putExtra(Intent.EXTRA_TEXT, pText);
+                    send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    act.startActivity(Intent.createChooser(send, "Share JARVIS AI Portal"));
+                });
+                return new JSONObject().put("ok", true).put("link", "https://jarvis-app-one-amber.vercel.app").toString();
+            }
+
+            if ("json".equals(mNorm)) {
+                File outJson = new File(VideoRenderer2D.getVaultDir(act), "share_chat_" + safeSlug + ".jarvischat.json");
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outJson)) {
+                    fos.write(pkg.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                Uri uri = MediaContentProvider.uriForVaultFile(outJson.getName());
+                act.runOnUiThread(() -> {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("application/json");
+                    send.putExtra(Intent.EXTRA_SUBJECT, "JARVIS AI Chat: " + title);
+                    send.putExtra(Intent.EXTRA_TEXT, "Open in JARVIS AI (https://jarvis-app-one-amber.vercel.app) — tap the attached .jarvischat.json file.");
+                    send.putExtra(Intent.EXTRA_STREAM, uri);
+                    send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    act.startActivity(Intent.createChooser(send, "Share JARVIS AI Chat File"));
+                });
+                return new JSONObject().put("ok", true).put("path", outJson.getAbsolutePath()).toString();
+            }
+
+            if ("summary".equals(mNorm)) {
+                StringBuilder sb = new StringBuilder("JARVIS AI Chat — ").append(title).append("\n\n");
+                for (int i = Math.max(0, slimMsgs.length() - 10); i < slimMsgs.length(); i++) {
+                    JSONObject m = slimMsgs.getJSONObject(i);
+                    String r = "user".equals(m.optString("role")) ? "You" : "Jarvis";
+                    String txt = m.optString("content", "").trim();
+                    if (txt.length() > 360) txt = txt.substring(0, 360) + "...";
+                    sb.append(r).append(": ").append(txt).append("\n\n");
+                }
+                sb.append("Download / Open JARVIS AI: https://jarvis-app-one-amber.vercel.app\n");
+                if (deepUrl.startsWith("jarvisai://")) sb.append("Instant Import Link: ").append(deepUrl).append("\n");
+                final String textOut = sb.toString();
+                act.runOnUiThread(() -> {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    send.putExtra(Intent.EXTRA_SUBJECT, "JARVIS AI: " + title);
+                    send.putExtra(Intent.EXTRA_TEXT, textOut);
+                    send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    act.startActivity(Intent.createChooser(send, "Share Chat Summary"));
+                });
+                return new JSONObject().put("ok", true).toString();
+            }
+
+            // Default: self-contained HTML Dark Studio Chat Card
+            StringBuilder html = new StringBuilder();
+            html.append("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>")
+                .append("<title>").append(android.text.TextUtils.htmlEncode(title)).append(" — JARVIS AI</title>")
+                .append("<style>body{margin:0;padding:18px;background:#070B18;color:#F8FAFC;font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5}")
+                .append(".hdr{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;border-radius:16px;background:#111936;border:1px solid rgba(56,189,248,.3);margin-bottom:16px}")
+                .append(".btn{display:inline-block;padding:9px 14px;border-radius:10px;background:linear-gradient(135deg,#6366F1,#06B6D4);color:#fff;text-decoration:none;font-weight:700;font-size:13px}")
+                .append(".msg{padding:12px 14px;border-radius:14px;margin-bottom:10px;white-space:pre-wrap;word-break:break-word}")
+                .append(".user{background:#1E293B;border:1px solid rgba(148,163,184,.25);margin-left:20px}")
+                .append(".assistant{background:#0F172A;border:1px solid rgba(99,102,241,.35);margin-right:16px}")
+                .append(".role{font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#38BDF8;margin-bottom:4px}</style></head><body>")
+                .append("<div class='hdr'><div><div style='font-weight:800;font-size:17px'>").append(android.text.TextUtils.htmlEncode(title)).append("</div>")
+                .append("<div style='font-size:12px;color:#94A3B8'>Exported from JARVIS AI v6.9.7</div></div>")
+                .append("<a class='btn' href='https://jarvis-app-one-amber.vercel.app'>Open / Get App</a></div>");
+            for (int i = 0; i < slimMsgs.length(); i++) {
+                JSONObject m = slimMsgs.getJSONObject(i);
+                boolean isU = "user".equals(m.optString("role"));
+                html.append("<div class='msg ").append(isU ? "user" : "assistant").append("'>")
+                    .append("<div class='role'>").append(isU ? "User" : "JARVIS AI").append("</div>")
+                    .append(android.text.TextUtils.htmlEncode(m.optString("content", ""))).append("</div>");
+            }
+            html.append("</body></html>");
+            File outHtml = new File(VideoRenderer2D.getVaultDir(act), "share_chat_" + safeSlug + ".html");
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outHtml)) {
+                fos.write(html.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            Uri uri = MediaContentProvider.uriForVaultFile(outHtml.getName());
+            act.runOnUiThread(() -> {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/html");
+                send.putExtra(Intent.EXTRA_SUBJECT, "JARVIS AI Chat: " + title);
+                send.putExtra(Intent.EXTRA_TEXT, "JARVIS AI Chat (" + title + ") — Download APK / Open Portal: https://jarvis-app-one-amber.vercel.app");
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                act.startActivity(Intent.createChooser(send, "Share JARVIS AI Chat"));
+            });
+            return new JSONObject().put("ok", true).put("path", outHtml.getAbsolutePath()).toString();
+        } catch (Exception e) {
+            return "{\"ok\":false,\"error\":" + JSONObject.quote(String.valueOf(e.getMessage())) + "}";
+        }
+    }
+
     private void syncSettingsToJarvisCoreAsync() {
         new Thread(() -> {
             try {
@@ -3076,12 +3671,29 @@ public class StudioWebBridge {
                     .put("activeProvider", prefs.getVideoProvider())
                     .put("pexelsKey", prefs.getPexelsKey())
                     .put("pixabayKey", prefs.getPixabayKey())
+                    .put("klipyKey", prefs.getKlipyKey())
+                    .put("giphyKey", prefs.getGiphyKey())
                     .put("hfVideoToken", prefs.getHfVideoToken())
                     .put("hfVideoModel", prefs.getHfVideoModel())
                     .put("veoModel", prefs.getVeoModel())
+                    .put("falKey", prefs.getFalKey())
+                    .put("falVideoModel", prefs.getFalVideoModel())
+                    .put("replicateKey", prefs.getReplicateKey())
+                    .put("replicateVideoModel", prefs.getReplicateVideoModel())
+                    .put("pollinationsKey", prefs.getPollinationsKey())
+                    .put("pollinationsVideoModel", prefs.getPollinationsVideoModel())
                     .put("customVideoUrl", prefs.getCustomVideoUrl())
                     .put("customVideoKey", prefs.getCustomVideoKey())
-                    .put("customVideoModel", prefs.getCustomVideoModel());
+                    .put("customVideoModel", prefs.getCustomVideoModel())
+                    .put("wireflowWorkflowId", prefs.getWireflowWorkflowId())
+                    .put("wireflowKey", prefs.getNamedVideoKey("wireflow"))
+                    .put("kieKey", prefs.getNamedVideoKey("kie"))
+                    .put("wavespeedKey", prefs.getNamedVideoKey("wavespeed"))
+                    .put("piapiKey", prefs.getNamedVideoKey("piapi"))
+                    .put("eachlabsKey", prefs.getNamedVideoKey("eachlabs"))
+                    .put("minimaxKey", prefs.getNamedVideoKey("minimax"))
+                    .put("ai302Key", prefs.getNamedVideoKey("302ai"))
+                    .put("lumaKey", prefs.getNamedVideoKey("luma"));
 
                 JSONObject payload = new JSONObject()
                     .put("activeProvider", prefs.getActiveAiProvider())

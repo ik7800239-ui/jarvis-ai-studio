@@ -50,6 +50,20 @@ public class StudioCommandEngine {
                 if (c.has("ytAuto")) prefs.setYtAutoUpload(c.getBoolean("ytAuto"));
                 if (c.has("igAuto")) prefs.setIgAutoUpload(c.getBoolean("igAuto"));
                 if (c.has("fbAuto")) prefs.setFbAutoUpload(c.getBoolean("fbAuto"));
+                if (c.has("voicePersona")) {
+                    String vp = c.optString("voicePersona", "").toLowerCase(java.util.Locale.US);
+                    if (vp.contains("bunty")) { prefs.setElevenLabsVoiceId("7b9mYhmnp0y2qSH1FnBL"); prefs.setTtsProvider("auto_neural"); }
+                    else if (vp.contains("viraj")) { prefs.setElevenLabsVoiceId("K24eC7JpUgk8zMtQYrpV"); prefs.setTtsProvider("auto_neural"); }
+                    else if (vp.contains("laksh")) { prefs.setElevenLabsVoiceId("nwuvEDGFwpyogO4zlBHp"); prefs.setTtsProvider("auto_neural"); }
+                    else if (vp.contains("kokoro_alpha")) { prefs.setTtsProvider("sherpa_kokoro_alpha"); }
+                    else if (vp.contains("kokoro")) { prefs.setTtsProvider("sherpa_kokoro_omega"); }
+                    else if (vp.contains("priyamvada")) { prefs.setTtsProvider("sherpa_piper_priyamvada"); }
+                    else if (vp.contains("rohan") || vp.contains("piper")) { prefs.setTtsProvider("sherpa_piper_rohan"); }
+                }
+                if (c.has("videoEngine")) {
+                    String ve = c.optString("videoEngine", "").trim().toLowerCase(java.util.Locale.US);
+                    if (!ve.isEmpty()) prefs.setVideoProvider(ve);
+                }
                 if (c.has("trendTopic")) {
                     String tp = c.optString("trendTopic", "").trim();
                     if (!tp.isEmpty()) TrendRadar.buildScriptForTrend(prefs, tp, c.optInt("theme", -1));
@@ -64,11 +78,18 @@ public class StudioCommandEngine {
                     next.durationSec = prefs.getDurationSec();
                     JSONArray arr = c.optJSONArray("scenes");
                     if (arr != null && arr.length() > 0) {
-                        for (int i = 0; i < Math.min(4, arr.length()); i++) {
+                        for (int i = 0; i < Math.min(10, arr.length()); i++) {
                             JSONObject sc = arr.getJSONObject(i);
                             String narr = sc.optString("narration", "");
+                            float dw = (float) sc.optDouble("duration_weight", 1.0);
                             next.scenes.add(new StoryScript.Scene(
-                                sc.optString("badge", "SCENE " + (i + 1)), narr, sc.optString("subtitle", narr), i));
+                                sc.optString("badge", "SHOT " + (i + 1)),
+                                narr,
+                                sc.optString("subtitle", narr),
+                                sc.optString("visual", ""),
+                                i,
+                                dw,
+                                sc.optString("recipe", "")));
                         }
                     } else {
                         next.scenes.addAll(cur.scenes);

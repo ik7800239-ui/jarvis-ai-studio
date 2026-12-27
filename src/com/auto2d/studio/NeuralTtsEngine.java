@@ -5,10 +5,15 @@ import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
+import android.media.MediaCodec;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
 import android.util.Base64;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -25,12 +30,12 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Natural Neural HD Voice Engine for Auto3D Studio Videos AND Jarvis/AGY Live Speech.
+ * Natural Neural HD Voice Engine for CineForge Videos AND JARVIS/AGY Live Speech.
  * Priority:
- *  1) ElevenLabs Multilingual v2 (raw 24kHz PCM if key configured)
- *  2) OpenAI TTS (raw 24kHz PCM if key configured)
- *  3) Gemini 2.5 Flash Native HD Audio TTS (uses existing Gemini Key pool with auto-rotation)
- * Never sounds robotic; zero external native codecs needed.
+ *  1) ElevenLabs Multilingual v2 / Flash v2.5 (Viraj K24eC7JpUgk8zMtQYrpV / Bunty / Laksh when key configured)
+ *  2) Free Zero-Key Microsoft Edge Online Neural TTS v2 (+ exact WordBoundary timestamps!)
+ *  3) OpenAI TTS (when configured)
+ *  4) Gemini 2.5 Flash Native HD Audio TTS
  */
 public class NeuralTtsEngine {
 
@@ -39,57 +44,277 @@ public class NeuralTtsEngine {
     private static AudioTrack activeTrack = null;
     private static final AtomicBoolean stopFlag = new AtomicBoolean(false);
 
+    public static class SynthResult {
+        public short[] pcm24k;
+        public final List<EdgeTtsV2.WordTiming> words = new ArrayList<>();
+        public String provider = "";
+    }
+
     public interface LiveSpeechCallback {
         void onStart(String providerLabel);
         void onComplete(boolean completedCleanly);
     }
 
+    public static String cleanSpeechText(String rawText) {
+        if (rawText == null) return "";
+        return rawText
+                .replaceAll("https?://\\S+", " ")
+                .replaceAll("```[\\s\\S]*?```", " ")
+                .replaceAll("[*_`#>|~\\[\\]]+", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+    }
+
     public static short[] synthesize24kPcm(Context ctx, StudioPrefs prefs, String rawText) {
-        if (prefs == null || rawText == null) return null;
-        String text = rawText.trim();
-        if (text.isEmpty()) return null;
+        SynthResult res = synthesizeWithWords(ctx, prefs, rawText);
+        return res != null ? res.pcm24k : null;
+    }
+
+    public static SynthResult synthesizeWithWords(Context ctx, StudioPrefs prefs, String rawText) {
+        SynthResult res = new SynthResult();
+        if (prefs == null || rawText == null) return res;
+        String text = cleanSpeechText(rawText);
+        if (text.isEmpty()) return res;
 
         String mode = prefs.getTtsProvider();
-        if ("device_tts".equalsIgnoreCase(mode)) {
-            return null;
+        if ("device_tts".equalsIgnoreCase(mode) || "android_tts".equalsIgnoreCase(mode)) {
+            return res;
         }
 
         String elevenKey = prefs.getElevenLabsKey();
         String openaiKey = prefs.getOpenAiTtsKey();
 
-        if ("elevenlabs".equalsIgnoreCase(mode) || ("auto_neural".equalsIgnoreCase(mode) && !elevenKey.isEmpty())) {
-            if (!elevenKey.isEmpty()) {
-                short[] pcm = tryElevenLabs24k(elevenKey, prefs.getElevenLabsVoiceId(), text);
-                if (pcm != null && pcm.length > 1200) return pcm;
+        if (ctx != null && OfflineSherpaTts.isExplicitOfflineProvider(mode)) {
+            short[] spcm = OfflineSherpaTts.synthesize24kPcm(
+                    ctx, mode, prefs.getElevenLabsVoiceId(), prefs.getEffectiveEdgeVoice(),
+                    prefs.getSpeechRatePct(), text, true);
+            if (spcm != null && spcm.length > 1200) {
+                res.pcm24k = spcm;
+                res.provider = "sherpa_neural";
+                res.words.addAll(estimateWordTimings(text, spcm.length / (float) SAMPLE_RATE));
+                return res;
             }
         }
 
-        if ("openai".equalsIgnoreCase(mode) || ("auto_neural".equalsIgnoreCase(mode) && !openaiKey.isEmpty())) {
-            if (!openaiKey.isEmpty()) {
-                short[] pcm = tryOpenAi24k(openaiKey, prefs.getOpenAiTtsVoice(), text);
-                if (pcm != null && pcm.length > 1200) return pcm;
+        if (("elevenlabs".equalsIgnoreCase(mode) || "auto_neural".equalsIgnoreCase(mode)) && !elevenKey.isEmpty()) {
+            short[] pcm = tryElevenLabs24k(elevenKey, prefs.getElevenLabsVoiceId(), text);
+            if (pcm != null && pcm.length > 1200) {
+                res.pcm24k = pcm;
+                res.provider = "elevenlabs";
+                res.words.addAll(estimateWordTimings(text, pcm.length / (float) SAMPLE_RATE));
+                return res;
             }
         }
 
-        // Default & best free-with-existing-key HD human voice: Gemini 2.5 Flash Preview TTS
+        if (("openai".equalsIgnoreCase(mode) || "openai_tts".equalsIgnoreCase(mode)) && !openaiKey.isEmpty()) {
+            short[] pcm = tryOpenAi24k(openaiKey, prefs.getOpenAiTtsVoice(), text);
+            if (pcm != null && pcm.length > 1200) {
+                res.pcm24k = pcm;
+                res.provider = "openai";
+                res.words.addAll(estimateWordTimings(text, pcm.length / (float) SAMPLE_RATE));
+                return res;
+            }
+        }
+
+        if ("gemini".equalsIgnoreCase(mode)) {
+            short[] gem = tryGeminiTts24k(prefs, text);
+            if (gem != null && gem.length > 1200) {
+                res.pcm24k = gem;
+                res.provider = "gemini";
+                res.words.addAll(estimateWordTimings(text, gem.length / (float) SAMPLE_RATE));
+                return res;
+            }
+        }
+
+        // Primary Zero-Key Natural Neural Voice: Microsoft Edge Neural v2 (+ WordBoundary!)
+        if (ctx != null) {
+            EdgeTtsV2.EdgeAudioResult edge = EdgeTtsV2.synthesizeMp3(
+                    prefs.getEffectiveEdgeVoice(), text, prefs.getSpeechRatePct(), prefs.getTtsPitchPct());
+            if (edge != null && edge.mp3Bytes != null && edge.mp3Bytes.length > 512) {
+                short[] pcm = decodeMp3To24kPcm(ctx, edge.mp3Bytes);
+                if (pcm != null && pcm.length > 1200) {
+                    res.pcm24k = pcm;
+                    res.provider = "edge_neural";
+                    if (!edge.words.isEmpty()) res.words.addAll(edge.words);
+                    else res.words.addAll(estimateWordTimings(text, pcm.length / (float) SAMPLE_RATE));
+                    return res;
+                }
+            }
+        }
+
         short[] gem = tryGeminiTts24k(prefs, text);
-        if (gem != null && gem.length > 1200) return gem;
-
-        // Secondary fallback if preferred failed
+        if (gem != null && gem.length > 1200) {
+            res.pcm24k = gem;
+            res.provider = "gemini";
+            res.words.addAll(estimateWordTimings(text, gem.length / (float) SAMPLE_RATE));
+            return res;
+        }
         if (!elevenKey.isEmpty() && !"elevenlabs".equalsIgnoreCase(mode)) {
             short[] pcm = tryElevenLabs24k(elevenKey, prefs.getElevenLabsVoiceId(), text);
-            if (pcm != null && pcm.length > 1200) return pcm;
+            if (pcm != null && pcm.length > 1200) {
+                res.pcm24k = pcm;
+                res.provider = "elevenlabs";
+                res.words.addAll(estimateWordTimings(text, pcm.length / (float) SAMPLE_RATE));
+                return res;
+            }
         }
-        if (!openaiKey.isEmpty() && !"openai".equalsIgnoreCase(mode)) {
+        if (!openaiKey.isEmpty() && !"openai".equalsIgnoreCase(mode) && !"openai_tts".equalsIgnoreCase(mode)) {
             short[] pcm = tryOpenAi24k(openaiKey, prefs.getOpenAiTtsVoice(), text);
-            if (pcm != null && pcm.length > 1200) return pcm;
+            if (pcm != null && pcm.length > 1200) {
+                res.pcm24k = pcm;
+                res.provider = "openai";
+                res.words.addAll(estimateWordTimings(text, pcm.length / (float) SAMPLE_RATE));
+                return res;
+            }
         }
-        return null;
+        if (ctx != null) {
+            short[] spcm = OfflineSherpaTts.synthesize24kPcm(
+                    ctx, mode, prefs.getElevenLabsVoiceId(), prefs.getEffectiveEdgeVoice(),
+                    prefs.getSpeechRatePct(), text, false);
+            if (spcm != null && spcm.length > 1200) {
+                res.pcm24k = spcm;
+                res.provider = "sherpa_offline";
+                res.words.addAll(estimateWordTimings(text, spcm.length / (float) SAMPLE_RATE));
+                return res;
+            }
+        }
+        return res;
+    }
+
+    public static List<EdgeTtsV2.WordTiming> estimateWordTimings(String text, float durationSec) {
+        List<EdgeTtsV2.WordTiming> out = new ArrayList<>();
+        if (text == null || text.trim().isEmpty() || durationSec <= 0.1f) return out;
+        String[] tokens = text.trim().split("\\s+");
+        if (tokens.length == 0) return out;
+        double totalWeight = 0.0;
+        double[] weights = new double[tokens.length];
+        for (int i = 0; i < tokens.length; i++) {
+            weights[i] = Math.max(2.0, tokens[i].length() + 1.2);
+            totalWeight += weights[i];
+        }
+        double usableDur = Math.max(0.2, durationSec - 0.12);
+        double cursor = 0.05;
+        for (int i = 0; i < tokens.length; i++) {
+            double wd = usableDur * (weights[i] / totalWeight);
+            out.add(new EdgeTtsV2.WordTiming(tokens[i], (float) cursor, (float) (cursor + wd)));
+            cursor += wd;
+        }
+        return out;
+    }
+
+    public static short[] decodeMp3To24kPcm(Context ctx, byte[] mp3Bytes) {
+        if (ctx == null || mp3Bytes == null || mp3Bytes.length < 256) return null;
+        File tmpFile = null;
+        MediaExtractor extractor = null;
+        MediaCodec codec = null;
+        try {
+            File dir = new File(ctx.getCacheDir(), "edge_mp3");
+            if (!dir.exists()) dir.mkdirs();
+            tmpFile = File.createTempFile("edge_", ".mp3", dir);
+            try (FileOutputStream fos = new FileOutputStream(tmpFile)) {
+                fos.write(mp3Bytes);
+            }
+            extractor = new MediaExtractor();
+            extractor.setDataSource(tmpFile.getAbsolutePath());
+            int trackIdx = -1;
+            MediaFormat format = null;
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat f = extractor.getTrackFormat(i);
+                String mime = f.getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("audio/")) {
+                    trackIdx = i;
+                    format = f;
+                    break;
+                }
+            }
+            if (trackIdx < 0 || format == null) return null;
+            extractor.selectTrack(trackIdx);
+
+            String mime = format.getString(MediaFormat.KEY_MIME);
+            int srcRate = format.containsKey(MediaFormat.KEY_SAMPLE_RATE)
+                    ? format.getInteger(MediaFormat.KEY_SAMPLE_RATE) : SAMPLE_RATE;
+            int srcChannels = format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)
+                    ? format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 1;
+
+            codec = MediaCodec.createDecoderByType(mime);
+            codec.configure(format, null, null, 0);
+            codec.start();
+
+            ByteArrayOutputStream pcmOut = new ByteArrayOutputStream();
+            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            boolean sawInputEos = false;
+            boolean sawOutputEos = false;
+            long deadlineMs = System.currentTimeMillis() + 12000L;
+
+            while (!sawOutputEos && System.currentTimeMillis() < deadlineMs) {
+                if (!sawInputEos) {
+                    int inIdx = codec.dequeueInputBuffer(8000);
+                    if (inIdx >= 0) {
+                        ByteBuffer inBuf = codec.getInputBuffer(inIdx);
+                        int sampleSize = inBuf != null ? extractor.readSampleData(inBuf, 0) : -1;
+                        if (sampleSize < 0) {
+                            codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                            sawInputEos = true;
+                        } else {
+                            long pts = extractor.getSampleTime();
+                            codec.queueInputBuffer(inIdx, 0, sampleSize, pts, 0);
+                            extractor.advance();
+                        }
+                    }
+                }
+                int outIdx = codec.dequeueOutputBuffer(info, 8000);
+                if (outIdx >= 0) {
+                    if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) sawOutputEos = true;
+                    ByteBuffer outBuf = codec.getOutputBuffer(outIdx);
+                    if (outBuf != null && info.size > 0) {
+                        byte[] chunk = new byte[info.size];
+                        outBuf.position(info.offset);
+                        outBuf.get(chunk);
+                        pcmOut.write(chunk);
+                    }
+                    codec.releaseOutputBuffer(outIdx, false);
+                } else if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    MediaFormat outFmt = codec.getOutputFormat();
+                    if (outFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                        srcRate = outFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                    }
+                    if (outFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                        srcChannels = outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+                    }
+                }
+            }
+
+            byte[] raw = pcmOut.toByteArray();
+            if (raw.length < 4) return null;
+            int frames = raw.length / (2 * Math.max(1, srcChannels));
+            short[] mono = new short[frames];
+            ByteBuffer bb = ByteBuffer.wrap(raw, 0, frames * 2 * Math.max(1, srcChannels)).order(ByteOrder.LITTLE_ENDIAN);
+            for (int i = 0; i < frames; i++) {
+                int sum = 0;
+                for (int c = 0; c < srcChannels; c++) sum += bb.getShort();
+                mono[i] = (short) (sum / Math.max(1, srcChannels));
+            }
+            return srcRate == SAMPLE_RATE ? mono : VoiceSynthEngine.resampleMono(mono, srcRate, SAMPLE_RATE);
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            if (codec != null) {
+                try { codec.stop(); } catch (Exception ignored) {}
+                try { codec.release(); } catch (Exception ignored) {}
+            }
+            if (extractor != null) {
+                try { extractor.release(); } catch (Exception ignored) {}
+            }
+            if (tmpFile != null && tmpFile.exists()) {
+                try { tmpFile.delete(); } catch (Exception ignored) {}
+            }
+        }
     }
 
     public static boolean speakLiveBlocking(Context ctx, StudioPrefs prefs, String text, boolean inPhoneCall, LiveSpeechCallback cb) {
         stopFlag.set(false);
-        short[] pcm = synthesize24kPcm(ctx, prefs, text);
+        SynthResult synth = synthesizeWithWords(ctx, prefs, text);
+        short[] pcm = synth != null ? synth.pcm24k : null;
         if (pcm == null || pcm.length < 400 || stopFlag.get()) {
             return false;
         }
@@ -97,9 +322,7 @@ public class NeuralTtsEngine {
         AudioTrack track = null;
         try {
             int minBuf = AudioTrack.getMinBufferSize(
-                    SAMPLE_RATE,
-                    AudioFormat.CHANNEL_OUT_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT);
+                    SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
             int bufBytes = Math.max(minBuf, SAMPLE_RATE / 4 * 2);
 
             AudioAttributes attrs = new AudioAttributes.Builder()
@@ -121,7 +344,9 @@ public class NeuralTtsEngine {
                 }
                 activeTrack = track;
             }
-            if (cb != null) cb.onStart("Neural HD");
+            if (cb != null) {
+                cb.onStart("elevenlabs".equals(synth.provider) ? "ElevenLabs Studio" : "Edge Neural HD");
+            }
             track.play();
 
             byte[] byteBuf = new byte[4096];
@@ -129,9 +354,7 @@ public class NeuralTtsEngine {
             while (pos < pcm.length && !stopFlag.get()) {
                 int chunkSamples = Math.min(byteBuf.length / 2, pcm.length - pos);
                 ByteBuffer bb = ByteBuffer.wrap(byteBuf, 0, chunkSamples * 2).order(ByteOrder.LITTLE_ENDIAN);
-                for (int i = 0; i < chunkSamples; i++) {
-                    bb.putShort(pcm[pos + i]);
-                }
+                for (int i = 0; i < chunkSamples; i++) bb.putShort(pcm[pos + i]);
                 int written = track.write(byteBuf, 0, chunkSamples * 2);
                 if (written < 0) break;
                 pos += chunkSamples;
@@ -158,9 +381,7 @@ public class NeuralTtsEngine {
 
     public static void stopLivePlayback() {
         stopFlag.set(true);
-        synchronized (TRACK_LOCK) {
-            stopLivePlaybackLocked();
-        }
+        synchronized (TRACK_LOCK) { stopLivePlaybackLocked(); }
     }
 
     private static void stopLivePlaybackLocked() {
@@ -178,93 +399,75 @@ public class NeuralTtsEngine {
         if (System.currentTimeMillis() < geminiTtsCooldownUntilMs) return null;
         LinkedHashSet<String> keySet = new LinkedHashSet<>(prefs.getReadyGeminiKeyPool());
         String cloudKey = prefs.getGoogleCloudApiKey();
-        if (cloudKey != null && !cloudKey.trim().isEmpty()) {
-            keySet.add(cloudKey.trim());
-        }
+        if (cloudKey != null && !cloudKey.trim().isEmpty()) keySet.add(cloudKey.trim());
         List<String> keys = new ArrayList<>(keySet);
         if (keys.isEmpty()) return null;
 
-        String voiceName = prefs.getJarvisVoiceName();
-        if (voiceName.isEmpty()) voiceName = "Puck";
+        String voiceName = prefs.getGeminiPrebuiltVoice();
         String cappedText = text.length() > 1400 ? text.substring(0, 1400) : text;
-
-        String[] models = {"gemini-2.5-flash-preview-tts"};
         boolean triedAnyKey = false;
         for (String key : keys) {
             if (key == null || key.startsWith("AQ.")) continue;
             triedAnyKey = true;
-            for (String model : models) {
-                try {
-                    String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/"
-                            + model + ":generateContent?key=" + key;
-                    JSONObject body = new JSONObject()
-                            .put("contents", new JSONArray().put(
-                                    new JSONObject().put("parts", new JSONArray().put(
-                                            new JSONObject().put("text", cappedText)))))
-                            .put("generationConfig", new JSONObject()
-                                    .put("responseModalities", new JSONArray().put("AUDIO"))
-                                    .put("speechConfig", new JSONObject().put("voiceConfig",
-                                            new JSONObject().put("prebuiltVoiceConfig",
-                                                    new JSONObject().put("voiceName", voiceName)))));
-
-                    Map<String, String> hdr = new HashMap<>();
-                    byte[] respBytes = postForBytes(endpoint, hdr, body.toString(), 9000);
-                    if (respBytes == null || respBytes.length < 30) continue;
-
-                    JSONObject j = new JSONObject(new String(respBytes, StandardCharsets.UTF_8));
-                    JSONArray cands = j.optJSONArray("candidates");
-                    if (cands == null || cands.length() == 0) continue;
-                    JSONArray parts = cands.getJSONObject(0).getJSONObject("content").getJSONArray("parts");
-                    for (int i = 0; i < parts.length(); i++) {
-                        JSONObject inline = parts.getJSONObject(i).optJSONObject("inlineData");
-                        if (inline != null && inline.has("data")) {
-                            String b64 = inline.getString("data");
-                            byte[] rawPcm = Base64.decode(b64, Base64.DEFAULT);
-                            short[] samples = bytesLeToShorts(rawPcm);
-                            if (samples != null && samples.length > 400) return samples;
-                        }
+            try {
+                String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=" + key;
+                JSONObject body = new JSONObject()
+                        .put("contents", new JSONArray().put(new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", cappedText)))))
+                        .put("generationConfig", new JSONObject()
+                                .put("responseModalities", new JSONArray().put("AUDIO"))
+                                .put("speechConfig", new JSONObject().put("voiceConfig",
+                                        new JSONObject().put("prebuiltVoiceConfig",
+                                                new JSONObject().put("voiceName", voiceName)))));
+                byte[] respBytes = postForBytes(endpoint, new HashMap<>(), body.toString(), 9000);
+                if (respBytes == null || respBytes.length < 30) continue;
+                JSONObject j = new JSONObject(new String(respBytes, StandardCharsets.UTF_8));
+                JSONArray cands = j.optJSONArray("candidates");
+                if (cands == null || cands.length() == 0) continue;
+                JSONArray parts = cands.getJSONObject(0).getJSONObject("content").getJSONArray("parts");
+                for (int i = 0; i < parts.length(); i++) {
+                    JSONObject inline = parts.getJSONObject(i).optJSONObject("inlineData");
+                    if (inline != null && inline.has("data")) {
+                        short[] samples = bytesLeToShorts(Base64.decode(inline.getString("data"), Base64.DEFAULT));
+                        if (samples != null && samples.length > 400) return samples;
                     }
-                } catch (Exception ignored) {}
-            }
+                }
+            } catch (Exception ignored) {}
         }
-        if (triedAnyKey) {
-            // Avoid repeating failed network timeouts across 4 scenes on a render
-            geminiTtsCooldownUntilMs = System.currentTimeMillis() + 90_000L;
-        }
+        if (triedAnyKey) geminiTtsCooldownUntilMs = System.currentTimeMillis() + 90_000L;
         return null;
     }
 
     private static short[] tryElevenLabs24k(String apiKey, String voiceId, String text) {
-        try {
-            String vid = (voiceId == null || voiceId.trim().isEmpty()) ? "21m00Tcm4TlvDq8ikWAM" : voiceId.trim();
-            String url = "https://api.elevenlabs.io/v1/text-to-speech/" + vid + "?output_format=pcm_24000";
-            JSONObject body = new JSONObject()
-                    .put("text", text.length() > 1600 ? text.substring(0, 1600) : text)
-                    .put("model_id", "eleven_multilingual_v2")
-                    .put("voice_settings", new JSONObject().put("stability", 0.45).put("similarity_boost", 0.78));
-            Map<String, String> hdr = new HashMap<>();
-            hdr.put("xi-api-key", apiKey.trim());
-            byte[] raw = postForBytes(url, hdr, body.toString(), 22000);
-            return bytesLeToShorts(raw);
-        } catch (Exception e) {
-            return null;
+        String vid = (voiceId == null || voiceId.trim().isEmpty()) ? "K24eC7JpUgk8zMtQYrpV" : voiceId.trim();
+        for (String model : new String[]{"eleven_multilingual_v2", "eleven_flash_v2_5"}) {
+            try {
+                String url = "https://api.elevenlabs.io/v1/text-to-speech/" + vid + "?output_format=pcm_24000";
+                JSONObject body = new JSONObject()
+                        .put("text", text.length() > 1600 ? text.substring(0, 1600) : text)
+                        .put("model_id", model)
+                        .put("voice_settings", new JSONObject()
+                                .put("stability", 0.42).put("similarity_boost", 0.80)
+                                .put("style", 0.32).put("use_speaker_boost", true));
+                Map<String, String> hdr = new HashMap<>();
+                hdr.put("xi-api-key", apiKey.trim());
+                short[] s = bytesLeToShorts(postForBytes(url, hdr, body.toString(), 22000));
+                if (s != null && s.length > 800) return s;
+            } catch (Exception ignored) {}
         }
+        return null;
     }
 
     private static short[] tryOpenAi24k(String apiKey, String voice, String text) {
         try {
             String v = (voice == null || voice.trim().isEmpty()) ? "nova" : voice.trim().toLowerCase(Locale.US);
-            String[] models = {"gpt-4o-mini-tts", "tts-1"};
-            for (String m : models) {
+            for (String m : new String[]{"gpt-4o-mini-tts", "tts-1"}) {
                 JSONObject body = new JSONObject()
-                        .put("model", m)
-                        .put("voice", v)
+                        .put("model", m).put("voice", v)
                         .put("input", text.length() > 1600 ? text.substring(0, 1600) : text)
                         .put("response_format", "pcm");
                 Map<String, String> hdr = new HashMap<>();
                 hdr.put("Authorization", "Bearer " + apiKey.trim());
-                byte[] raw = postForBytes("https://api.openai.com/v1/audio/speech", hdr, body.toString(), 22000);
-                short[] s = bytesLeToShorts(raw);
+                short[] s = bytesLeToShorts(postForBytes("https://api.openai.com/v1/audio/speech", hdr, body.toString(), 22000));
                 if (s != null && s.length > 400) return s;
             }
         } catch (Exception ignored) {}
@@ -282,31 +485,23 @@ public class NeuralTtsEngine {
     private static byte[] postForBytes(String urlStr, Map<String, String> headers, String jsonBody, int timeoutMs) {
         HttpURLConnection conn = null;
         try {
-            URL url = new URL(urlStr);
-            conn = (HttpURLConnection) url.openConnection();
+            conn = (HttpURLConnection) new URL(urlStr).openConnection();
             conn.setRequestMethod("POST");
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(timeoutMs);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
             if (headers != null) {
-                for (Map.Entry<String, String> e : headers.entrySet()) {
-                    conn.setRequestProperty(e.getKey(), e.getValue());
-                }
+                for (Map.Entry<String, String> e : headers.entrySet()) conn.setRequestProperty(e.getKey(), e.getValue());
             }
             byte[] payload = jsonBody.getBytes(StandardCharsets.UTF_8);
-            try (OutputStream os = conn.getOutputStream()) {
-                os.write(payload);
-            }
+            try (OutputStream os = conn.getOutputStream()) { os.write(payload); }
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) return null;
-            try (InputStream is = conn.getInputStream();
-                 ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+            try (InputStream is = conn.getInputStream(); ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
                 byte[] buf = new byte[8192];
                 int n;
-                while ((n = is.read(buf)) != -1) {
-                    bos.write(buf, 0, n);
-                }
+                while ((n = is.read(buf)) != -1) bos.write(buf, 0, n);
                 return bos.toByteArray();
             }
         } catch (Exception e) {

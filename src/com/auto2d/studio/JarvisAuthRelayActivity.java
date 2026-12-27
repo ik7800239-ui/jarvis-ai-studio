@@ -28,7 +28,9 @@ public class JarvisAuthRelayActivity extends Activity {
         prefs.setPendingJarvisOsRelay(true);
         boolean launched = "yt_only".equals(mode)
             ? OAuthManager.launchYouTubeOAuth(this, prefs)
-            : OAuthManager.launchGoogleWorkspaceOAuth(this, prefs);
+            : ("basic".equals(mode)
+                ? OAuthManager.launchGoogleBasicOAuth(this, prefs)
+                : OAuthManager.launchGoogleWorkspaceOAuth(this, prefs));
         if (!launched) {
             prefs.setPendingJarvisOsRelay(false);
             Toast.makeText(this, "Could not open Chrome Google Sign-In.", Toast.LENGTH_SHORT).show();

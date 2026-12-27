@@ -516,6 +516,7 @@
       </div>
     </div>
     <div class="top-actions">
+      <button class="pill-btn" id="btnShareChatTop" onclick="openShareChatSheet()">🔗 Share</button>
       <button class="pill-btn" id="btnFloatTop" onclick="minimizeToOrbFromUi()">🫧 Orb</button>
       <button class="pill-btn" id="topPowerBtn" onclick="toggleJarvisPowerUi()">⏻ ON</button>
     </div>
@@ -609,9 +610,23 @@
           <div>
             <label class="lbl">Video Engine</label>
             <select id="selVideoProviderPage0" onchange="onVideoProviderPage0Change()">
-              <option value="auto_cascade">Auto Cascade (Fastest)</option>
-              <option value="auto2d_pro">CineForge 3D GPU (Offline HD)</option>
+              <option value="auto_cascade">Auto Cascade (Fastest B-Roll)</option>
+              <option value="html_motion">HTML5 + WAAPI Motion Studio</option>
+              <option value="wireflow_video">Wireflow.ai Motion Workflow</option>
+              <option value="kie_video">Kie.ai Video (Veo 3.1 / Kling)</option>
+              <option value="wavespeed_video">WaveSpeed AI Video (Wan 2.1/3.0)</option>
+              <option value="piapi_video">PiAPI Video (Kling / Hailuo)</option>
+              <option value="eachlabs_video">EachLabs Video (Seedance / PixVerse)</option>
+              <option value="minimax_video">MiniMax Hailuo Video</option>
+              <option value="302ai_video">302.AI Video Router</option>
+              <option value="luma_video">Luma Dream Machine (Ray 2)</option>
+              <option value="documentary_free">Documentary (Free NASA + Wiki + Archive)</option>
+              <option value="auto2d_pro">CineForge 3D GPU (Offline Shotcraft)</option>
               <option value="gemini_veo">Gemini Veo / Imagen (Your Key)</option>
+              <option value="fal_video">fal.ai AI Video (Wan/Kling/Veo/LTX)</option>
+              <option value="replicate_video">Replicate AI Video (Wan2.2/LTX)</option>
+              <option value="pollinations_video">Pollinations AI Video (Key)</option>
+              <option value="mcp_video">Connected Video MCP (OAuth)</option>
               <option value="wikimedia_free">Wikimedia Free Stock</option>
               <option value="pexels_video">Pexels Stock (Key)</option>
               <option value="pixabay_video">Pixabay Stock (Key)</option>
@@ -798,6 +813,17 @@
           <div class="row2" style="margin-bottom:8px">
             <button class="btn btn-dark" style="min-height:34px;font-size:11px" onclick="Auto2D.fetchAntiGravityUsage()">📊 Quota</button>
             <button class="btn btn-dark" style="min-height:34px;font-size:11px" onclick="sendToJarvisOsFromUi()">🤖 Send Prompt → JarvisOS</button>
+          </div>
+          <div style="background:rgba(34,211,238,0.08);border:1px solid rgba(34,211,238,0.28);border-radius:11px;padding:8px 10px;margin-bottom:8px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">
+              <b style="font-size:12px;color:#e0f2fe">🔗 Mutual Companion MCP (JarvisOS)</b>
+              <span class="badge" id="badgeJarvisOsMcp">Checking...</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn btn-cyan" id="btnConnectJarvisOsMcp" style="flex:1;min-height:34px;font-size:11.5px" onclick="Auto2D.connectJarvisOsMcp()">🔗 Connect JarvisOS (MCP)</button>
+              <button class="btn btn-dark" id="btnToolsJarvisOsMcp" style="min-height:34px;font-size:11.5px;display:none" onclick="Auto2D.inspectMcpCapabilities('jarvis_os')">🧰 MCP Tools</button>
+              <button class="btn btn-dark" id="btnDiscJarvisOsMcp" style="min-height:34px;font-size:11.5px;color:#fca5a5;display:none" onclick="Auto2D.disconnectAppStoreMcp('jarvis_os')">⏻ Disconnect</button>
+            </div>
           </div>
           <div id="agyUsageLine" style="display:none;font-size:11px;color:#93c5fd;margin-bottom:8px"></div>
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
@@ -1127,6 +1153,11 @@
               <option value="auto_neural">Auto Neural</option>
               <option value="elevenlabs">ElevenLabs</option>
               <option value="openai_tts">OpenAI TTS</option>
+              <option value="sherpa_piper_rohan">Offline Piper Rohan (Hindi Male)</option>
+              <option value="sherpa_piper_priyamvada">Offline Piper Priyamvada (Female)</option>
+              <option value="sherpa_piper_pratham">Offline Piper Pratham (Fast)</option>
+              <option value="sherpa_kokoro_omega">Offline Kokoro-82M (Male HQ)</option>
+              <option value="sherpa_kokoro_alpha">Offline Kokoro-82M (Female HQ)</option>
               <option value="android_tts">Offline Android</option>
             </select>
           </div>
@@ -1237,12 +1268,44 @@
             <input type="password" id="inPexelsKey" placeholder="Optional Pexels API key" />
             <label class="lbl">Pixabay Stock Key</label>
             <input type="password" id="inPixabayKey" placeholder="Optional Pixabay API key" />
+            <label class="lbl">Klipy GIFs/Stickers Key (Free Tier)</label>
+            <input type="password" id="inKlipyKey" placeholder="Optional Klipy API key" />
+            <label class="lbl">Giphy GIFs/Stickers Key (Free Tier)</label>
+            <input type="password" id="inGiphyKey" placeholder="Optional Giphy API key" />
             <label class="lbl">HuggingFace Token &amp; Video Model</label>
             <input type="password" id="inHfVideoTok" placeholder="hf_..." />
             <input type="text" id="inHfVideoModel" placeholder="Wan-AI/Wan2.1-T2V-1.3B" />
-            <label class="lbl">ElevenLabs Key &amp; Voice ID</label>
-            <input type="password" id="inElevenLabsKey" placeholder="xi-api-key" />
-            <input type="text" id="inElevenLabsVoice" placeholder="21m00Tcm4TlvDq8ikWAM" />
+            <label class="lbl">fal.ai API Key &amp; Video Model (Wan2.1/Kling/Veo/LTX)</label>
+            <input type="password" id="inFalKey" placeholder="fal_... or key_id:secret" />
+            <input type="text" id="inFalModel" placeholder="fal-ai/wan/v2.1/1.3b/text-to-video" />
+            <label class="lbl">Replicate API Token &amp; Video Model</label>
+            <input type="password" id="inReplicateKey" placeholder="r8_..." />
+            <input type="text" id="inReplicateModel" placeholder="wavespeedai/wan-2.1-t2v-480p" />
+            <label class="lbl">Pollinations AI Video Key &amp; Google Veo Model</label>
+            <input type="password" id="inPollinationsVidKey" placeholder="Optional Pollinations Bearer key" />
+            <input type="text" id="inVeoModel" placeholder="veo-2.0-generate-001" />
+            <label class="lbl">Multi-Engine AI Video Keys (Wireflow / Kie / WaveSpeed / PiAPI / EachLabs / MiniMax / 302 / Luma)</label>
+            <input type="password" id="inWireflowKey" placeholder="Wireflow API Key (sk-...)" />
+            <input type="text" id="inWireflowWfId" placeholder="Wireflow Workflow ID (blank = Motion graphic)" />
+            <input type="password" id="inKieKey" placeholder="Kie.ai API Key" />
+            <input type="password" id="inWavespeedKey" placeholder="WaveSpeed API Key (wsk_live_...)" />
+            <input type="password" id="inPiapiKey" placeholder="PiAPI X-API-Key" />
+            <input type="password" id="inEachlabsKey" placeholder="EachLabs API Key (smk_...)" />
+            <input type="password" id="inMinimaxKey" placeholder="MiniMax Hailuo Key (sk-api-...)" />
+            <input type="password" id="in302AiKey" placeholder="302.AI API Key (sk-...)" />
+            <input type="password" id="inLumaKey" placeholder="Luma Dream Machine Key (luma-api-...)" />
+            <label class="lbl">ElevenLabs Key &amp; Human Studio Voice (Viraj / Bunty / Laksh)</label>
+            <input type="password" id="inElevenLabsKey" placeholder="xi-api-key (sk_...)" />
+            <input type="text" id="inElevenLabsVoice" placeholder="K24eC7JpUgk8zMtQYrpV" />
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px">
+              <button type="button" class="chip" onclick="applyVoicePresetChip('elevenlabs','K24eC7JpUgk8zMtQYrpV','Viraj AI (Default)')">🎙️ Viraj</button>
+              <button type="button" class="chip" onclick="applyVoicePresetChip('elevenlabs','7b9mYhmnp0y2qSH1FnBL','Bunty AI (Desi)')">🎙️ Bunty</button>
+              <button type="button" class="chip" onclick="applyVoicePresetChip('elevenlabs','nwuvEDGFwpyogO4zlBHp','Laksh AI (Story)')">🎙️ Laksh</button>
+              <button type="button" class="chip" onclick="applyVoicePresetChip('auto_neural','','Free Edge Neural HD')">🆓 Free Edge HD</button>
+              <button type="button" class="chip" onclick="installAndUseOfflineVoice('piper_rohan','sherpa_piper_rohan','Piper Rohan')">⚡ Offline Piper Hindi</button>
+              <button type="button" class="chip" onclick="installAndUseOfflineVoice('kokoro_omega','sherpa_kokoro_omega','Kokoro 82M')">🔥 Offline Kokoro 82M</button>
+            </div>
+            <div id="offlineVoiceStatusMsg" style="font-size:11px;color:#38bdf8;margin:-2px 0 8px"></div>
             <label class="lbl">OpenAI TTS Key</label>
             <input type="password" id="inOpenAiTtsKey" placeholder="sk-..." />
             <label class="lbl">YouTube OAuth Client ID (Android)</label>
@@ -1305,8 +1368,8 @@
         <input type="text" id="inMemSearch" placeholder="🔍 Search memories (word, 10 din pehle, kal, 2026-12-13...)" oninput="loadMemoriesUi(this.value)" style="margin-bottom:8px" />
         <div id="memListBox" style="max-height:220px;overflow:auto;font-size:11.5px;color:#cbd5e1;margin-bottom:8px"></div>
         <div style="font-size:11.5px;color:var(--muted);line-height:1.5;margin-bottom:8px">
-          <b>JARVIS AI v6.7.0</b> — Eternal SQLite Memory + Zero-Beep Orb + JarvisOS Link<br/>
-          UI Bundle: <span id="lblBundleVer">v6.7.0</span> • SHA-1: <span id="lblSha1" style="font-family:monospace"></span>
+          <b>JARVIS AI v6.9.7</b> — Zero-Key Ready + Mutual JarvisOS MCP + Sherpa/ElevenLabs/Edge + 14 Video APIs<br/>
+          UI Bundle: <span id="lblBundleVer">v6.9.7</span> • SHA-1: <span id="lblSha1" style="font-family:monospace"></span>
         </div>
         <div class="row2" style="margin-bottom:8px">
           <button class="btn btn-dark" style="min-height:36px;font-size:11.5px" onclick="Auto2D.syncLiveBundleNow()">⚡ Sync Live UI</button>
@@ -1316,7 +1379,6 @@
         <input type="hidden" id="inIgBridge" />
         <input type="hidden" id="inWebhookUrl" />
         <input type="hidden" id="inWebhookTok" />
-        <input type="hidden" id="inVeoModel" />
         <input type="hidden" id="inCustomVidUrl" />
         <input type="hidden" id="inCustomVidKey" />
         <input type="hidden" id="inCustomVidModel" />
@@ -1348,7 +1410,7 @@
 <aside class="sidebar" id="sidebar">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
     <div>
-      <div class="brand-title">JARVIS v6.3</div>
+      <div class="brand-title">JARVIS v6.9.7</div>
       <div class="brand-sub">Bhai Companion &amp; Studio</div>
     </div>
     <button class="icon-btn" onclick="closeSidebar()">✕</button>
@@ -1553,6 +1615,72 @@ function closeSidebar() {
   syncBackNavFlag();
 }
 
+function openShareChatSheet() {
+  const gEmail = state.googleConnected ? `✅ Signed in: <b>${escHtml(state.googleEmail || "Google Connected")}</b>` : "Not signed in yet — anyone can chat without keys, or sign in for YouTube/Drive:";
+  const gBtnLabel = state.googleConnected ? "🔄 Switch / Reconnect Google Account" : "🔐 Sign in with Google (One-Tap / Chrome)";
+  const vId = state.elevenLabsVoiceId || "K24eC7JpUgk8zMtQYrpV";
+  openModal("🔗 Share Chat, Voice & Sign-In", "Open JARVIS AI on any phone — zero API keys needed!",
+    `<div style="font-size:12px;color:#cbd5e1;margin-bottom:8px">${gEmail}</div>
+     <button class="btn btn-cyan" style="margin-bottom:10px" onclick="closeModal();clickConnectYouTube()">${gBtnLabel}</button>
+     <div style="font-size:11.5px;color:#94a3b8;margin-bottom:6px">Share Current Chat &amp; App Portal:</div>
+     <div class="row2" style="margin-bottom:8px">
+       <button class="btn btn-dark" style="min-height:40px;font-size:12px" onclick="Auto2D.shareChatExport('html');closeModal()">📄 Share HTML Card</button>
+       <button class="btn btn-dark" style="min-height:40px;font-size:12px" onclick="Auto2D.shareChatExport('summary');closeModal()">📝 Share Summary</button>
+     </div>
+     <div class="row2" style="margin-bottom:10px">
+       <button class="btn btn-dark" style="min-height:40px;font-size:12px" onclick="Auto2D.shareChatExport('json');closeModal()">📦 Share .jarvischat</button>
+       <button class="btn btn-dark" style="min-height:40px;font-size:12px" onclick="Auto2D.shareChatExport('copy_link');closeModal()">🔗 Copy Deep Link</button>
+     </div>
+     <button class="btn btn-green" style="margin-bottom:10px" onclick="Auto2D.shareChatExport('portal');closeModal()">📲 Share APK Portal (Any Phone)</button>
+     <div style="font-size:11.5px;color:#94a3b8;margin-bottom:6px">Studio Voice Persona (Active: <code>${escHtml(vId)}</code>):</div>
+     <div style="display:flex;flex-wrap:wrap;gap:6px">
+       <button class="chip ${vId==='K24eC7JpUgk8zMtQYrpV'?'active':''}" onclick="applyVoicePresetChip('auto_neural','K24eC7JpUgk8zMtQYrpV','Viraj AI')">Viraj</button>
+       <button class="chip ${vId==='7b9mYhmnp0y2qSH1FnBL'?'active':''}" onclick="applyVoicePresetChip('auto_neural','7b9mYhmnp0y2qSH1FnBL','Bunty AI')">Bunty</button>
+       <button class="chip ${vId==='nwuvEDGFwpyogO4zlBHp'?'active':''}" onclick="applyVoicePresetChip('auto_neural','nwuvEDGFwpyogO4zlBHp','Laksh AI')">Laksh</button>
+     </div>`);
+}
+function applyVoicePresetChip(prov, vid, label) {
+  if (vid && document.getElementById("inElevenLabsVoice")) document.getElementById("inElevenLabsVoice").value = vid;
+  if (prov && document.getElementById("selTtsProvider")) document.getElementById("selTtsProvider").value = prov;
+  if (Auto2D.setVoiceConfig) Auto2D.setVoiceConfig(prov || "auto_neural", vid || "", "", "");
+  Auto2D.toast("🎙️ Voice set: " + label);
+  refreshState();
+}
+function installAndUseOfflineVoice(packId, provId, label) {
+  try {
+    const st = JSON.parse((Auto2D.getOfflineVoiceStatus && Auto2D.getOfflineVoiceStatus()) || "{}");
+    const found = (st.packs || []).find(p => p.id === packId);
+    if (document.getElementById("selTtsProvider")) document.getElementById("selTtsProvider").value = provId;
+    if (Auto2D.setVoiceConfig) Auto2D.setVoiceConfig(provId, "", "", "");
+    if (found && found.installed) {
+      const box = document.getElementById("offlineVoiceStatusMsg");
+      if (box) box.innerText = "✅ " + label + " ready 100% offline!";
+      Auto2D.toast("🎙️ " + label + " active offline");
+      refreshState();
+      return;
+    }
+    const box = document.getElementById("offlineVoiceStatusMsg");
+    if (box) box.innerText = "⬇️ Starting offline neural download: " + label + "...";
+    Auto2D.toast("⬇️ Downloading " + label + " (once, then 100% offline)");
+    if (Auto2D.downloadOfflineVoicePack) Auto2D.downloadOfflineVoicePack(packId);
+  } catch (e) {}
+}
+window.onOfflineVoiceProgress = function(packId, pct, stage) {
+  const box = document.getElementById("offlineVoiceStatusMsg");
+  if (box) box.innerText = (pct < 0 ? "❌ " : (pct >= 100 ? "✅ " : `⏳ ${pct}% · `)) + (stage || "");
+  if (pct >= 100) {
+    Auto2D.toast("✅ Offline neural voice ready!");
+    refreshState();
+  }
+};
+window.onSharedChatOpened = function(title) {
+  Auto2D.toast("📩 Opened shared chat: " + (title || ""));
+  refreshState();
+  const box = document.getElementById("chatLog") || document.getElementById("chatMsgs");
+  if (box) box.innerHTML = "";
+  if (typeof hydrateChatHistoryUi === "function") hydrateChatHistoryUi();
+};
+
 function openModal(title, desc, html) {
   document.getElementById("mTitle").innerText = title || "";
   document.getElementById("mDesc").innerText = desc || "";
@@ -1744,6 +1872,20 @@ function refreshState() {
     bBadge.innerText = coreUp ? "● Core :8080" : "○ Local Only";
     bBadge.style.color = coreUp ? "#34d399" : "#93c5fd";
   }
+  const josB = document.getElementById("badgeJarvisOsMcp");
+  const josBtn = document.getElementById("btnConnectJarvisOsMcp");
+  const josTools = document.getElementById("btnToolsJarvisOsMcp");
+  const josDisc = document.getElementById("btnDiscJarvisOsMcp");
+  if (josB) {
+    const jConn = !!state.jarvisOsMcpConnected;
+    const jInst = !!state.jarvisOsInstalled;
+    const jCnt = state.jarvisOsMcpToolCount || 0;
+    josB.innerText = jConn ? ("✅ Connected (" + (jCnt || 7) + " tools)") : (jInst ? "○ Ready to Link" : "Install APK");
+    josB.className = "badge " + (jConn ? "on" : "");
+    if (josBtn) josBtn.innerText = jConn ? "🔄 Reconnect MCP" : "🔗 Connect JarvisOS (MCP)";
+    if (josTools) josTools.style.display = jConn ? "inline-flex" : "none";
+    if (josDisc) josDisc.style.display = jConn ? "inline-flex" : "none";
+  }
 
   // CineForge 3D fields
   setVal("selVideoProviderPage0", state.videoProvider || "auto_cascade");
@@ -1887,14 +2029,30 @@ function refreshState() {
   setVal("inGemBackupKeys", state.geminiBackupKeys || "");
   setVal("inPexelsKey", state.pexelsKey || "");
   setVal("inPixabayKey", state.pixabayKey || "");
+  setVal("inKlipyKey", state.klipyKey || "");
+  setVal("inGiphyKey", state.giphyKey || "");
   setVal("inHfVideoTok", state.hfVideoToken || "");
   setVal("inHfVideoModel", state.hfVideoModel || "Wan-AI/Wan2.1-T2V-1.3B");
+  setVal("inFalKey", state.falKey || "");
+  setVal("inFalModel", state.falVideoModel || "fal-ai/wan/v2.1/1.3b/text-to-video");
+  setVal("inReplicateKey", state.replicateKey || "");
+  setVal("inReplicateModel", state.replicateVideoModel || "wavespeedai/wan-2.1-t2v-480p");
+  setVal("inPollinationsVidKey", state.pollinationsKey || "");
   setVal("inVeoModel", state.veoModel || "veo-2.0-generate-001");
+  setVal("inWireflowKey", state.wireflowKey || "");
+  setVal("inWireflowWfId", state.wireflowWorkflowId || "");
+  setVal("inKieKey", state.kieKey || "");
+  setVal("inWavespeedKey", state.wavespeedKey || "");
+  setVal("inPiapiKey", state.piapiKey || "");
+  setVal("inEachlabsKey", state.eachlabsKey || "");
+  setVal("inMinimaxKey", state.minimaxKey || "");
+  setVal("in302AiKey", state.ai302Key || "");
+  setVal("inLumaKey", state.lumaKey || "");
   setVal("inCustomVidUrl", state.customVideoUrl || "");
   setVal("inCustomVidKey", state.customVideoKey || "");
   setVal("inCustomVidModel", state.customVideoModel || "");
   setVal("inElevenLabsKey", state.elevenLabsKey || "");
-  setVal("inElevenLabsVoice", state.elevenLabsVoiceId || "21m00Tcm4TlvDq8ikWAM");
+  setVal("inElevenLabsVoice", state.elevenLabsVoiceId || "K24eC7JpUgk8zMtQYrpV");
   setVal("inOpenAiTtsKey", state.openAiTtsKey || "");
   setVal("inYtCid", state.ytClientId || "");
   setVal("inIgAppId", state.igAppId || "");
@@ -2120,14 +2278,30 @@ function saveAllSettings() {
     videoProvider: document.getElementById("selVideoProviderPage0")?.value || state.videoProvider || "auto_cascade",
     pexelsKey: document.getElementById("inPexelsKey")?.value.trim() || "",
     pixabayKey: document.getElementById("inPixabayKey")?.value.trim() || "",
+    klipyKey: document.getElementById("inKlipyKey")?.value.trim() || "",
+    giphyKey: document.getElementById("inGiphyKey")?.value.trim() || "",
     hfVideoToken: document.getElementById("inHfVideoTok")?.value.trim() || "",
     hfVideoModel: document.getElementById("inHfVideoModel")?.value.trim() || "Wan-AI/Wan2.1-T2V-1.3B",
+    falKey: document.getElementById("inFalKey")?.value.trim() || "",
+    falVideoModel: document.getElementById("inFalModel")?.value.trim() || "fal-ai/wan/v2.1/1.3b/text-to-video",
+    wireflowKey: document.getElementById("inWireflowKey")?.value.trim() || "",
+    wireflowWorkflowId: document.getElementById("inWireflowWfId")?.value.trim() || "",
+    kieKey: document.getElementById("inKieKey")?.value.trim() || "",
+    wavespeedKey: document.getElementById("inWavespeedKey")?.value.trim() || "",
+    piapiKey: document.getElementById("inPiapiKey")?.value.trim() || "",
+    eachlabsKey: document.getElementById("inEachlabsKey")?.value.trim() || "",
+    minimaxKey: document.getElementById("inMinimaxKey")?.value.trim() || "",
+    ai302Key: document.getElementById("in302AiKey")?.value.trim() || "",
+    lumaKey: document.getElementById("inLumaKey")?.value.trim() || "",
+    replicateKey: document.getElementById("inReplicateKey")?.value.trim() || "",
+    replicateVideoModel: document.getElementById("inReplicateModel")?.value.trim() || "wavespeedai/wan-2.1-t2v-480p",
+    pollinationsKey: document.getElementById("inPollinationsVidKey")?.value.trim() || "",
     veoModel: document.getElementById("inVeoModel")?.value.trim() || "veo-2.0-generate-001",
     customVideoUrl: document.getElementById("inCustomVidUrl")?.value.trim() || "",
     customVideoKey: document.getElementById("inCustomVidKey")?.value.trim() || "",
     customVideoModel: document.getElementById("inCustomVidModel")?.value.trim() || "",
     elevenLabsKey: document.getElementById("inElevenLabsKey")?.value.trim() || "",
-    elevenLabsVoiceId: document.getElementById("inElevenLabsVoice")?.value.trim() || "21m00Tcm4TlvDq8ikWAM",
+    elevenLabsVoiceId: document.getElementById("inElevenLabsVoice")?.value.trim() || "K24eC7JpUgk8zMtQYrpV",
     openAiTtsKey: document.getElementById("inOpenAiTtsKey")?.value.trim() || "",
     ttsProvider: document.getElementById("selTtsProvider")?.value || "auto_neural",
     jarvisVoiceName: document.getElementById("selJarvisVoice")?.value || "Puck",
@@ -2852,10 +3026,11 @@ function renderAppsStoreGrid() {
   const box = document.getElementById("appsStoreGrid");
   if (!box) return;
   const items = [
-    { id: "_yt", name: "YouTube", cat: "google_social", conn: !!state.ytConnected, fn: "clickConnectYouTube()" },
+    { id: "_gb", name: "Google Account (Basic Sign-In)", cat: "google_social", conn: !!state.googleBasicConnected, fn: "Auto2D.connectGoogleBasic()" },
+    { id: "_yt", name: "YouTube Upload", cat: "google_social", conn: !!state.ytConnected, fn: "clickConnectYouTube()" },
     { id: "_ig", name: "Instagram", cat: "google_social", conn: !!state.igConnected, fn: "clickConnectMeta('instagram')" },
     { id: "_fb", name: "Facebook", cat: "google_social", conn: !!state.fbConnected, fn: "clickConnectMeta('facebook')" },
-    { id: "_gw", name: "Google Workspace", cat: "google_social", conn: !!state.googleConnected, fn: "state.googleConnected?Auto2D.disconnectGoogleWorkspace():Auto2D.connectGoogleWorkspace()" }
+    { id: "_gw", name: "Google Drive & Search Console", cat: "google_social", conn: !!state.googleConnected, fn: "state.googleConnected?Auto2D.disconnectGoogleWorkspace():Auto2D.connectGoogleWorkspace()" }
   ];
   (cachedMcpConnectors || []).forEach(c => {
     const cat = (c.category === "design" || c.category === "productivity" || c.category === "business") ? "productivity" : "dev";
@@ -2898,13 +3073,22 @@ window.onMcpConnectFlowResult = function(res) {
   }
 };
 window.onMcpConnectorTested = function(res) { Auto2D.toast(res && res.success ? "MCP verified" : ("Error: " + (res && res.error))); Auto2D.loadMcpConnectors(); };
+window.onJarvisOsMcpStatus = function(res) {
+  if (!res) return;
+  const josB = document.getElementById("badgeJarvisOsMcp");
+  if (josB) {
+    const ok = !!res.success && res.connected !== false;
+    josB.innerText = ok ? ("✅ Connected (" + (res.toolCount || 7) + " tools)") : "○ Not Connected";
+    josB.className = "badge " + (ok ? "on" : "");
+  }
+};
 window.onMcpCapabilitiesLoaded = function(d) {
-  if (!d || !d.success) { Auto2D.toast((d && d.error) || "MCP capabilities unavailable (start Core :8080)"); return; }
+  if (!d || !d.success) { Auto2D.toast((d && d.error) || "MCP capabilities unavailable"); return; }
   const tools = (d.tools || []).slice(0, 40);
   const connId = escHtml((d.connector && d.connector.id) || d.id || (tools[0] && tools[0].connectorId) || "jarvis_core").replace(/'/g, "");
   const opts = tools.map(t => `<option value="${escHtml(t.name)}">${escHtml(t.name)} — ${escHtml((t.description || "").slice(0, 48))}</option>`).join("");
   openModal("🧰 MCP Hub: " + connId, tools.length + " tools available",
-    `${opts ? `<select id="mMcpToolSel">${opts}</select><textarea id="mMcpToolArgs" rows="2" placeholder='{"action":"status"}'>{}</textarea><button class="btn btn-cyan" style="margin-bottom:8px" onclick="Auto2D.callMcpConnectorTool('${connId}',document.getElementById('mMcpToolSel').value,document.getElementById('mMcpToolArgs').value)">▶ Run MCP Tool</button>` : "<div style='font-size:12px;color:#94a3b8;margin-bottom:8px'>No tools reported.</div>"}
+    `${opts ? `<select id="mMcpToolSel">${opts}</select><textarea id="mMcpToolArgs" rows="2" placeholder='{"action":"status"}'>{}</textarea><div class="row2" style="margin-bottom:8px"><button class="btn btn-cyan" onclick="Auto2D.callMcpConnectorTool('${connId}',document.getElementById('mMcpToolSel').value,document.getElementById('mMcpToolArgs').value)">▶ Run MCP Tool</button><button class="btn btn-dark" style="color:#fca5a5" onclick="Auto2D.disconnectAppStoreMcp('${connId}');closeModal()">⏻ Disconnect</button></div>` : `<div style='font-size:12px;color:#94a3b8;margin-bottom:8px'>No tools reported.</div><button class="btn btn-dark" style="color:#fca5a5;margin-bottom:8px" onclick="Auto2D.disconnectAppStoreMcp('${connId}');closeModal()">⏻ Disconnect</button>`}
      <pre id="mMcpToolOut" style="font-size:11px;color:#6ee7b7;background:#070d1b;padding:8px;border-radius:10px;max-height:170px;overflow:auto;white-space:pre-wrap">Result will appear here...</pre>`);
 };
 window.onMcpOAuthCompleted = function(ev) { Auto2D.toast("MCP Connected: " + (ev && (ev.name || ev.id))); Auto2D.loadMcpConnectors(); };
@@ -2949,7 +3133,7 @@ async function pushItchioFromUi() {
   try {
     const r = await fetch(godApiBase() + "/api/itchio/exec", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "push_build", filePath: "/sdcard/Download/Jarvis-v6.3.0.apk", userVersion: "6.3.0" })
+      body: JSON.stringify({ action: "push_build", filePath: "/sdcard/Download/Jarvis-AI-v6.9.7.apk", userVersion: "6.9.7" })
     });
     const j = await r.json();
     if (out) out.innerText = JSON.stringify(j, null, 2);

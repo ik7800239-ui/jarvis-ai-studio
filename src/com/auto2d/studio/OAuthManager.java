@@ -26,40 +26,7 @@ public class OAuthManager {
     public static final String IG_REDIRECT_URI = "com.example.jarvis://ig_callback";
     public static final String ACTION_AUTH_UPDATED = "com.example.jarvis.AUTH_UPDATED";
 
-    public static boolean launchYouTubeOAuth(Context ctx, StudioPrefs prefs) {
-        String clientId = prefs.getYtClientId();
-        if (clientId.isEmpty()) return false;
-
-        try {
-            byte[] raw = new byte[32];
-            new SecureRandom().nextBytes(raw);
-            String verifier = Base64.encodeToString(raw, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
-            prefs.setYtPkceVerifier(verifier);
-
-            byte[] sha = MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII));
-            String challenge = Base64.encodeToString(sha, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
-
-            String url = "https://accounts.google.com/o/oauth2/v2/auth"
-                + "?client_id=" + enc(clientId)
-                + "&redirect_uri=" + enc(YT_REDIRECT_URI)
-                + "&response_type=code"
-                + "&scope=" + enc("https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly")
-                + "&code_challenge=" + enc(challenge)
-                + "&code_challenge_method=S256"
-                + "&state=yt_only"
-                + "&access_type=offline"
-                + "&prompt=consent";
-
-            openInAppCustomTab(ctx, url);
-            prefs.addLog("YouTube OAuth लॉगिन पेज खोला गया।");
-            return true;
-        } catch (Exception e) {
-            prefs.addLog("YouTube OAuth लॉन्च त्रुटि: " + e.getMessage());
-            return false;
-        }
-    }
-
-    public static boolean launchGoogleWorkspaceOAuth(Context ctx, StudioPrefs prefs) {
+    private static boolean launchGoogleOAuthWithScopes(Context ctx, StudioPrefs prefs, String scopes, String state, String logMsg) {
         String clientId = prefs.getYtClientId();
         if (clientId.isEmpty()) clientId = StudioPrefs.DEFAULT_YT_CLIENT_ID;
         try {
@@ -71,17 +38,6 @@ public class OAuthManager {
             byte[] sha = MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII));
             String challenge = Base64.encodeToString(sha, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
 
-            String scopes = "https://www.googleapis.com/auth/userinfo.email "
-                + "https://www.googleapis.com/auth/userinfo.profile "
-                + "https://www.googleapis.com/auth/drive.readonly "
-                + "https://www.googleapis.com/auth/gmail.readonly "
-                + "https://www.googleapis.com/auth/gmail.send "
-                + "https://www.googleapis.com/auth/calendar "
-                + "https://www.googleapis.com/auth/youtube.upload "
-                + "https://www.googleapis.com/auth/youtube.readonly "
-                + "https://www.googleapis.com/auth/webmasters "
-                + "https://www.googleapis.com/auth/analytics.readonly";
-
             String url = "https://accounts.google.com/o/oauth2/v2/auth"
                 + "?client_id=" + enc(clientId)
                 + "&redirect_uri=" + enc(YT_REDIRECT_URI)
@@ -89,17 +45,46 @@ public class OAuthManager {
                 + "&scope=" + enc(scopes)
                 + "&code_challenge=" + enc(challenge)
                 + "&code_challenge_method=S256"
-                + "&state=google_suite"
+                + "&state=" + enc(state)
                 + "&access_type=offline"
-                + "&prompt=consent";
+                + "&prompt=select_account%20consent";
 
             openInAppCustomTab(ctx, url);
-            prefs.addLog("Google Workspace OAuth लॉगिन शीट खोली गई।");
+            prefs.addLog(logMsg);
             return true;
         } catch (Exception e) {
             prefs.addLog("Google OAuth लॉन्च त्रुटि: " + e.getMessage());
             return false;
         }
+    }
+
+    public static boolean launchGoogleBasicOAuth(Context ctx, StudioPrefs prefs) {
+        return launchGoogleOAuthWithScopes(
+            ctx, prefs,
+            "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile",
+            "google_basic",
+            "Google Basic Sign-In पेज खोला गया।"
+        );
+    }
+
+    public static boolean launchYouTubeOAuth(Context ctx, StudioPrefs prefs) {
+        return launchGoogleOAuthWithScopes(
+            ctx, prefs,
+            "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
+            "yt_only",
+            "YouTube OAuth लॉगिन पेज खोला गया।"
+        );
+    }
+
+    public static boolean launchGoogleWorkspaceOAuth(Context ctx, StudioPrefs prefs) {
+        String scopes = "openid "
+            + "https://www.googleapis.com/auth/userinfo.email "
+            + "https://www.googleapis.com/auth/userinfo.profile "
+            + "https://www.googleapis.com/auth/drive.readonly "
+            + "https://www.googleapis.com/auth/youtube.readonly "
+            + "https://www.googleapis.com/auth/webmasters.readonly "
+            + "https://www.googleapis.com/auth/analytics.readonly";
+        return launchGoogleOAuthWithScopes(ctx, prefs, scopes, "google_suite", "Google Workspace OAuth लॉगिन शीट खोली गई।");
     }
 
     public static boolean launchMetaOAuth(Context ctx, StudioPrefs prefs) {
@@ -150,9 +135,11 @@ public class OAuthManager {
             JSONObject obj = new JSONObject(resp.body);
             String access = obj.getString("access_token");
             String refresh = obj.optString("refresh_token", "");
+            String scope = obj.optString("scope", "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly");
             String chName = fetchYouTubeChannelName(access);
             prefs.saveYtAuth(access, refresh, chName);
-            syncGoogleAuthToCore(prefs, clientId, access, refresh, "", chName, "youtube.upload youtube.readonly");
+            prefs.saveGoogleScopes(scope);
+            syncGoogleAuthToCore(prefs, clientId, access, refresh, "", chName, scope);
             prefs.addLog("YouTube कनेक्ट हो गया: " + chName);
             notifyAuthChanged(ctx);
             return "OK:" + chName;
@@ -199,7 +186,8 @@ public class OAuthManager {
             } catch (Exception ignored) {}
 
             prefs.saveGoogleWorkspaceAuth(access, refresh, email, name);
-            if (scope.contains("youtube")) {
+            if (!scope.isEmpty()) prefs.saveGoogleScopes(scope);
+            if (scope.contains("youtube.upload")) {
                 String chName = fetchYouTubeChannelName(access);
                 prefs.saveYtAuth(access, refresh, chName);
             }

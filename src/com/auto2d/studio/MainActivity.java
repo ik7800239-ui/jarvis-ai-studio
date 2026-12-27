@@ -33,11 +33,14 @@ import android.widget.LinearLayout;
 import android.widget.MediaController;
 import android.widget.Toast;
 import android.widget.VideoView;
+import android.util.Base64;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -51,7 +54,7 @@ public class MainActivity extends Activity implements JarvisForegroundService.Ui
     private static final int REQ_ASSISTANT_ROLE = 105;
     private static final int REQ_PICK_CHAT_MEDIA = 106;
 
-    private static final int CURRENT_BUILD_VERSION = 68;
+    private static final int CURRENT_BUILD_VERSION = 69;
 
     private StudioPrefs prefs;
     private WebView webView;
@@ -466,6 +469,78 @@ public class MainActivity extends Activity implements JarvisForegroundService.Ui
             bridge.loadMcpConnectors();
             bridge.loadAllPlugins();
         }
+        handleSharedChatIntent(getIntent());
+    }
+
+    private void handleSharedChatIntent(Intent intent) {
+        if (intent == null) return;
+        Uri data = intent.getData();
+        if (data == null && Intent.ACTION_SEND.equals(intent.getAction())) {
+            try {
+                Object extra = intent.getExtras() != null ? intent.getExtras().get(Intent.EXTRA_STREAM) : null;
+                if (extra instanceof Uri) data = (Uri) extra;
+            } catch (Exception ignored) {}
+        }
+        if (data == null) return;
+        final Uri uri = data;
+        final String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.US) : "";
+        final String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.US) : "";
+        boolean isDeepChat = ("jarvisai".equals(scheme) || "jarvisos".equals(scheme)) && "chat".equals(host);
+        boolean isJsonFile = "content".equals(scheme) || "file".equals(scheme);
+        if (!isDeepChat && !isJsonFile) return;
+
+        // Clear intent data so onResume doesn't re-import the same payload twice
+        try { intent.setData(null); setIntent(intent); } catch (Exception ignored) {}
+
+        new Thread(() -> {
+            try {
+                String rawJson = null;
+                if (isDeepChat) {
+                    String encoded = uri.getQueryParameter("d");
+                    if (encoded != null && !encoded.isEmpty()) {
+                        byte[] decoded;
+                        try {
+                            decoded = Base64.decode(encoded, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+                        } catch (IllegalArgumentException e) {
+                            decoded = Base64.decode(encoded, Base64.DEFAULT);
+                        }
+                        rawJson = new String(decoded, StandardCharsets.UTF_8);
+                    }
+                } else {
+                    String type = getContentResolver().getType(uri);
+                    String tail = uri.toString().toLowerCase(Locale.US);
+                    if ((type == null || !type.contains("json")) && !tail.contains(".json") && !tail.contains("jarvischat")) {
+                        return;
+                    }
+                    try (InputStream is = getContentResolver().openInputStream(uri)) {
+                        if (is == null) return;
+                        byte[] bytes = readStream(is);
+                        if (bytes.length > 2_500_000) return;
+                        rawJson = new String(bytes, StandardCharsets.UTF_8);
+                    }
+                }
+                if (rawJson == null || !rawJson.trim().startsWith("{")) return;
+                JSONObject pkg = new JSONObject(rawJson);
+                JSONArray msgs = pkg.optJSONArray("messages");
+                if (msgs == null || msgs.length() == 0) return;
+                JSONObject th = pkg.optJSONObject("thread");
+                String title = th != null ? th.optString("title", "Shared Chat") : pkg.optString("title", "Shared Chat");
+                for (int i = 0; i + 1 < msgs.length(); i += 2) {
+                    JSONObject u = msgs.optJSONObject(i);
+                    JSONObject a = msgs.optJSONObject(i + 1);
+                    String ut = u != null ? u.optString("content", u.optString("text", "")) : "";
+                    String at = a != null ? a.optString("content", a.optString("text", "")) : "";
+                    if (!ut.isEmpty() || !at.isEmpty()) {
+                        prefs.appendPersistentChatTurn(ut.isEmpty() ? "(shared)" : ut, at.isEmpty() ? "(shared)" : at);
+                    }
+                }
+                final String fTitle = title;
+                runOnUiThread(() -> {
+                    Toast.makeText(MainActivity.this, "Opened shared chat: " + fTitle, Toast.LENGTH_SHORT).show();
+                    emitJs("window.onSharedChatOpened && window.onSharedChatOpened(" + JSONObject.quote(fTitle) + ");");
+                });
+            } catch (Exception ignored) {}
+        }, "JarvisAiShareImport").start();
     }
 
     @Override

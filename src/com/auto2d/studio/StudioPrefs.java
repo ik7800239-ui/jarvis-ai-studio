@@ -83,9 +83,17 @@ public class StudioPrefs {
     private static final String K_VIDEO_PROVIDER = "video_provider_id";
     private static final String K_PEXELS_KEY = "video_pexels_key";
     private static final String K_PIXABAY_KEY = "video_pixabay_key";
+    private static final String K_KLIPY_KEY = "video_klipy_key";
+    private static final String K_GIPHY_KEY = "video_giphy_key";
     private static final String K_HF_VIDEO_TOKEN = "video_hf_token";
     private static final String K_HF_VIDEO_MODEL = "video_hf_model";
     private static final String K_VEO_MODEL = "video_veo_model";
+    private static final String K_FAL_KEY = "video_fal_key";
+    private static final String K_FAL_MODEL = "video_fal_model";
+    private static final String K_REPLICATE_KEY = "video_replicate_key";
+    private static final String K_REPLICATE_MODEL = "video_replicate_model";
+    private static final String K_POLLINATIONS_KEY = "video_pollinations_key";
+    private static final String K_POLLINATIONS_VIDEO_MODEL = "video_pollinations_model";
     private static final String K_CUSTOM_VIDEO_URL = "video_custom_url";
     private static final String K_CUSTOM_VIDEO_KEY = "video_custom_key";
     private static final String K_CUSTOM_VIDEO_MODEL = "video_custom_model";
@@ -182,13 +190,18 @@ public class StudioPrefs {
         sp.edit().remove(K_YT_ACCESS).remove(K_YT_REFRESH).remove(K_YT_CHANNEL).apply();
     }
 
-    // Unified Google Workspace OAuth (Drive, Gmail, Calendar)
+    // Unified Google OAuth & Scopes
     public String getGoogleAccessToken() { return sp.getString("google_ws_access", ""); }
     public String getGoogleRefreshToken() { return sp.getString("google_ws_refresh", ""); }
     public String getGoogleEmail() { return sp.getString("google_ws_email", ""); }
     public String getGoogleName() { return sp.getString("google_ws_name", ""); }
+    public String getGoogleScopes() { return sp.getString("google_ws_scopes", ""); }
+    public void saveGoogleScopes(String s) { sp.edit().putString("google_ws_scopes", trim(s)).apply(); }
     public boolean isGoogleWorkspaceConnected() {
         return !getGoogleAccessToken().isEmpty() || !getGoogleRefreshToken().isEmpty();
+    }
+    public boolean isGoogleBasicConnected() {
+        return isGoogleWorkspaceConnected() || isYtConnected();
     }
     public void saveGoogleWorkspaceAuth(String access, String refresh, String email, String name) {
         SharedPreferences.Editor ed = sp.edit().putString("google_ws_access", trim(access));
@@ -198,7 +211,7 @@ public class StudioPrefs {
         ed.apply();
     }
     public void clearGoogleWorkspaceAuth() {
-        sp.edit().remove("google_ws_access").remove("google_ws_refresh").remove("google_ws_email").remove("google_ws_name").apply();
+        sp.edit().remove("google_ws_access").remove("google_ws_refresh").remove("google_ws_email").remove("google_ws_name").remove("google_ws_scopes").apply();
     }
 
     public boolean isYtAutoUpload() { return sp.getBoolean(K_YT_AUTO, true); }
@@ -632,6 +645,10 @@ public class StudioPrefs {
     public void setPexelsKey(String v) { sp.edit().putString(K_PEXELS_KEY, trim(v)).apply(); }
     public String getPixabayKey() { return sp.getString(K_PIXABAY_KEY, ""); }
     public void setPixabayKey(String v) { sp.edit().putString(K_PIXABAY_KEY, trim(v)).apply(); }
+    public String getKlipyKey() { return sp.getString(K_KLIPY_KEY, ""); }
+    public void setKlipyKey(String v) { sp.edit().putString(K_KLIPY_KEY, trim(v)).apply(); }
+    public String getGiphyKey() { return sp.getString(K_GIPHY_KEY, ""); }
+    public void setGiphyKey(String v) { sp.edit().putString(K_GIPHY_KEY, trim(v)).apply(); }
     public String getHfVideoToken() { return sp.getString(K_HF_VIDEO_TOKEN, ""); }
     public void setHfVideoToken(String v) { sp.edit().putString(K_HF_VIDEO_TOKEN, trim(v)).apply(); }
     public String getHfVideoModel() { return sp.getString(K_HF_VIDEO_MODEL, "Wan-AI/Wan2.1-T2V-1.3B"); }
@@ -643,6 +660,64 @@ public class StudioPrefs {
     public void setVeoModel(String v) {
         String s = trim(v);
         sp.edit().putString(K_VEO_MODEL, s.isEmpty() ? "veo-2.0-generate-001" : s).apply();
+    }
+    public String getFalKey() { return sp.getString(K_FAL_KEY, ""); }
+    public void setFalKey(String v) { sp.edit().putString(K_FAL_KEY, trim(v)).apply(); }
+    public String getFalVideoModel() { return sp.getString(K_FAL_MODEL, "fal-ai/wan/v2.2-a14b/text-to-video"); }
+    public void setFalVideoModel(String v) {
+        String s = trim(v);
+        sp.edit().putString(K_FAL_MODEL, s.isEmpty() ? "fal-ai/wan/v2.2-a14b/text-to-video" : s).apply();
+    }
+    public String getReplicateKey() { return sp.getString(K_REPLICATE_KEY, ""); }
+    public void setReplicateKey(String v) { sp.edit().putString(K_REPLICATE_KEY, trim(v)).apply(); }
+    public String getReplicateVideoModel() { return sp.getString(K_REPLICATE_MODEL, "wan-video/wan-2.2-t2v-fast"); }
+    public void setReplicateVideoModel(String v) {
+        String s = trim(v);
+        sp.edit().putString(K_REPLICATE_MODEL, s.isEmpty() ? "wan-video/wan-2.2-t2v-fast" : s).apply();
+    }
+    public String getPollinationsKey() { return sp.getString(K_POLLINATIONS_KEY, ""); }
+    public void setPollinationsKey(String v) { sp.edit().putString(K_POLLINATIONS_KEY, trim(v)).apply(); }
+    public String getPollinationsVideoModel() { return sp.getString(K_POLLINATIONS_VIDEO_MODEL, "alibaba/wan-2.2-fast"); }
+    public void setPollinationsVideoModel(String v) {
+        String s = trim(v);
+        sp.edit().putString(K_POLLINATIONS_VIDEO_MODEL, s.isEmpty() ? "alibaba/wan-2.2-fast" : s).apply();
+    }
+    public String getNamedVideoKey(String id) {
+        if (id == null || id.isEmpty()) return "";
+        if ("fal".equals(id)) return getFalKey().replaceAll("\\s+", "");
+        if ("replicate".equals(id)) return getReplicateKey().replaceAll("\\s+", "");
+        if ("pollinations".equals(id)) return getPollinationsKey().replaceAll("\\s+", "");
+        if ("hf".equals(id) || "huggingface".equals(id)) return getHfVideoToken().replaceAll("\\s+", "");
+        return sp.getString("video_key_" + id, "").replaceAll("\\s+", "");
+    }
+    public void setNamedVideoKey(String id, String val) {
+        if (id == null || id.isEmpty()) return;
+        String clean = val == null ? "" : val.replaceAll("\\s+", "").trim();
+        if ("fal".equals(id)) { setFalKey(clean); return; }
+        if ("replicate".equals(id)) { setReplicateKey(clean); return; }
+        if ("pollinations".equals(id)) { setPollinationsKey(clean); return; }
+        if ("hf".equals(id) || "huggingface".equals(id)) { setHfVideoToken(clean); return; }
+        sp.edit().putString("video_key_" + id, clean).apply();
+    }
+    public String getNamedVideoModel(String id, String defVal) {
+        String s = trim(sp.getString("video_model_" + id, defVal));
+        return s.isEmpty() ? defVal : s;
+    }
+    public void setNamedVideoModel(String id, String val) {
+        sp.edit().putString("video_model_" + id, trim(val)).apply();
+    }
+    public String getWireflowWorkflowId() { return trim(sp.getString("video_wireflow_workflow_id", "")); }
+    public void setWireflowWorkflowId(String v) { sp.edit().putString("video_wireflow_workflow_id", trim(v)).apply(); }
+    public String getConnectedVideoMcpToken(String sid) {
+        JSONArray arr = getStandaloneMcpsArray();
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o != null && sid.equals(o.optString("id", ""))) {
+                String t = trim(o.optString("bearerToken", ""));
+                if (!t.isEmpty()) return t;
+            }
+        }
+        return "";
     }
     public String getCustomVideoUrl() { return sp.getString(K_CUSTOM_VIDEO_URL, ""); }
     public void setCustomVideoUrl(String v) { sp.edit().putString(K_CUSTOM_VIDEO_URL, trim(v)).apply(); }
@@ -1339,8 +1414,12 @@ public class StudioPrefs {
     public boolean isKeepAccessibilityAutoOn() { return sp.getBoolean("jarvis_keep_acc_auto_on", true); }
     public void setKeepAccessibilityAutoOn(boolean v) { sp.edit().putBoolean("jarvis_keep_acc_auto_on", v).apply(); }
 
-    // Natural Neural TTS (ElevenLabs / OpenAI / Gemini HD TTS), VoIP Webhook, Browser AdBlock & Daily Upload Date
-    public String getTtsProvider() { return sp.getString("tts_provider", "auto_neural"); }
+    // Natural Neural TTS (ElevenLabs / Edge Neural v2 / OpenAI / Gemini HD TTS), VoIP Webhook, Browser AdBlock & Daily Upload Date
+    public String getTtsProvider() {
+        String p = sp.getString("tts_provider", "auto_neural");
+        if (p == null || p.trim().isEmpty() || "auto".equalsIgnoreCase(p.trim())) return "auto_neural";
+        return p.trim();
+    }
     public void setTtsProvider(String v) {
         String s = trim(v);
         sp.edit().putString("tts_provider", s.isEmpty() ? "auto_neural" : s).apply();
@@ -1349,10 +1428,37 @@ public class StudioPrefs {
     public String getElevenLabsKey() { return sp.getString("tts_elevenlabs_key", ""); }
     public void setElevenLabsKey(String v) { sp.edit().putString("tts_elevenlabs_key", trim(v)).apply(); }
 
-    public String getElevenLabsVoiceId() { return sp.getString("tts_elevenlabs_voice", "21m00Tcm4TlvDq8ikWAM"); }
+    public String getElevenLabsVoiceId() {
+        String v = sp.getString("tts_elevenlabs_voice", "K24eC7JpUgk8zMtQYrpV");
+        if (v == null || v.trim().isEmpty() || "21m00Tcm4TlvDq8ikWAM".equals(v.trim())) {
+            return "K24eC7JpUgk8zMtQYrpV"; // Viraj AI Narration Voice (Default)
+        }
+        return v.trim();
+    }
     public void setElevenLabsVoiceId(String v) {
         String s = trim(v);
-        sp.edit().putString("tts_elevenlabs_voice", s.isEmpty() ? "21m00Tcm4TlvDq8ikWAM" : s).apply();
+        sp.edit().putString("tts_elevenlabs_voice", s.isEmpty() ? "K24eC7JpUgk8zMtQYrpV" : s).apply();
+    }
+
+    public String getEffectiveEdgeVoice() {
+        String v = getJarvisVoiceName();
+        if (v != null && v.endsWith("Neural")) return v;
+        String elId = getElevenLabsVoiceId();
+        if ("7b9mYhmnp0y2qSH1FnBL".equals(elId)) return "hi-IN-MadhurNeural";
+        if ("nwuvEDGFwpyogO4zlBHp".equals(elId)) return "hi-IN-SwaraNeural";
+        return "en".equals(getLang()) ? "en-IN-PrabhatNeural" : "hi-IN-MadhurNeural";
+    }
+
+    public String getGeminiPrebuiltVoice() {
+        String v = getJarvisVoiceName();
+        if (v != null) {
+            String low = v.trim().toLowerCase(Locale.US);
+            if (low.contains("swara") || low.contains("neerja") || low.contains("kore")) return "Kore";
+            if (low.contains("aoede")) return "Aoede";
+            if (low.contains("fenrir")) return "Fenrir";
+            if (low.contains("charon")) return "Charon";
+        }
+        return "Puck";
     }
 
     public String getOpenAiTtsKey() { return sp.getString("tts_openai_key", ""); }

@@ -324,6 +324,7 @@ public class MediaLinkAnalyzer {
                     .put("url", targetUrl)
                     .put("title", title)
                     .put("thumbnailUrl", ogImage)
+                    .put("ogVideoUrl", ogVideo)
                     .put("summary", summary)
                     .put("message", summary);
         } catch (Exception e) {

@@ -124,6 +124,45 @@ public class StudioAssistant {
         List<byte[]> attachedFrames = new java.util.ArrayList<>();
         String enrichedUserMsg = MediaLinkAnalyzer.enrichChatPrompt(userMsg, attachedFrames);
         String lowRaw = userMsg == null ? "" : userMsg.trim().toLowerCase(Locale.US);
+
+        // Instant API key auto-ingest from chat (multi-video APIs + LLM providers, fixing OCR wrap spaces)
+        if (prefs != null && userMsg != null && userMsg.length() >= 12) {
+            String scanMsg = userMsg;
+            for (int pass = 0; pass < 4; pass++) {
+                String nxt = scanMsg.replaceAll(
+                        "\\b([A-Za-z0-9_:-]*[0-9_:-][A-Za-z0-9_:-]{4,})[ \\t]+(?!(?:gsk_|sk-|nvapi-|AIza|AQ\\.|hf_|wsk_|smk_|luma-api-|r8_|fal_|ghp_|github_pat_|vcp_))((?:[A-Za-z0-9_:-]*[0-9_-][A-Za-z0-9_:-]*|[0-9a-fA-F]{6,}))(?=\\s|$)",
+                        "$1$2");
+                if (nxt.equals(scanMsg)) break;
+                scanMsg = nxt;
+            }
+            String foundKey = MiniBrowserActivity.findValidKeyInText(scanMsg);
+            if (!foundKey.isEmpty()) {
+                String detProv = MiniBrowserActivity.guessProviderFromUrlOrText("", scanMsg, foundKey);
+                if ("elevenlabs".equals(detProv)) {
+                    prefs.setElevenLabsKey(foundKey);
+                    prefs.setTtsProvider("auto_neural");
+                } else {
+                    JarvisForegroundService.saveExtractedApiKey(ctx, detProv, "", foundKey);
+                }
+            }
+            Matcher falAlt = Pattern.compile("\\b(fal_[0-9A-Za-z_:-]{16,}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}:[0-9a-fA-F]{20,})\\b").matcher(scanMsg);
+            if (falAlt.find()) prefs.setFalKey(falAlt.group(1));
+            String[][] ctxVid = {
+                {"wireflow", "(?:wireflow)[\\s\\S]{0,60}?(sk-[0-9a-f]{32,})"},
+                {"302ai", "(?:302\\.ai|302ai)[^A-Za-z0-9_-]{1,20}(sk-[A-Za-z0-9]{24,})"},
+                {"piapi", "(?:piapi)[^A-Za-z0-9_-]{1,20}([0-9a-f]{32,})"},
+                {"kie", "(?:kie\\.ai|\\bkie\\b)[^A-Za-z0-9_-]{1,20}([0-9a-f]{24,})"},
+                {"pexels", "(?:pexels)[^A-Za-z0-9_-]{1,16}([A-Za-z0-9]{28,})"},
+                {"pixabay", "(?:pixabay)[^A-Za-z0-9_-]{1,16}([0-9]{5,}-[a-f0-9]{16,})"},
+                {"pollinations", "(?:pollinations)[^A-Za-z0-9_-]{1,16}((?:pk|sk)_[A-Za-z0-9]{16,}|[A-Za-z0-9_-]{24,})"}
+            };
+            String lowScan = scanMsg.toLowerCase(Locale.US);
+            for (String[] cv : ctxVid) {
+                if (!lowScan.contains(cv[0]) && !("302ai".equals(cv[0]) && lowScan.contains("302.ai"))) continue;
+                Matcher pm = Pattern.compile(cv[1], Pattern.CASE_INSENSITIVE).matcher(scanMsg);
+                if (pm.find()) prefs.setNamedVideoKey(cv[0], pm.group(1));
+            }
+        }
         if (lowRaw.startsWith("@coder") || lowRaw.startsWith("/coder")
                 || lowRaw.contains("jarvis os") || lowRaw.contains("jarvisos")
                 || lowRaw.contains("coder app") || lowRaw.contains("जार्विस ओएस")) {
@@ -189,6 +228,40 @@ public class StudioAssistant {
         boolean hasLinkOrMedia = !attachedFrames.isEmpty()
                 || lowRaw.contains("http://") || lowRaw.contains("https://")
                 || !enrichedUserMsg.equals(userMsg == null ? "" : userMsg.trim());
+        if (prefs != null) {
+            if (lowRaw.contains("bunty")) { prefs.setElevenLabsVoiceId("7b9mYhmnp0y2qSH1FnBL"); prefs.setTtsProvider("auto_neural"); }
+            else if (lowRaw.contains("viraj")) { prefs.setElevenLabsVoiceId("K24eC7JpUgk8zMtQYrpV"); prefs.setTtsProvider("auto_neural"); }
+            else if (lowRaw.contains("laksh")) { prefs.setElevenLabsVoiceId("nwuvEDGFwpyogO4zlBHp"); prefs.setTtsProvider("auto_neural"); }
+            else if (lowRaw.contains("kokoro female")) { prefs.setTtsProvider("sherpa_kokoro_alpha"); }
+            else if (lowRaw.contains("kokoro")) { prefs.setTtsProvider("sherpa_kokoro_omega"); }
+            else if (lowRaw.contains("priyamvada")) { prefs.setTtsProvider("sherpa_piper_priyamvada"); }
+            else if (lowRaw.contains("rohan")) { prefs.setTtsProvider("sherpa_piper_rohan"); }
+            String curVp = prefs.getVideoProvider();
+            boolean hasVidPref = "wireflow_video".equals(curVp) || "kie_video".equals(curVp)
+                    || "wavespeed_video".equals(curVp) || "piapi_video".equals(curVp)
+                    || "eachlabs_video".equals(curVp) || "minimax_video".equals(curVp)
+                    || "302ai_video".equals(curVp) || "luma_video".equals(curVp)
+                    || "fal_video".equals(curVp) || "replicate_video".equals(curVp)
+                    || "gemini_veo".equals(curVp) || "hf_video".equals(curVp)
+                    || "pollinations_video".equals(curVp) || "mcp_video".equals(curVp)
+                    || "pexels_stock".equals(curVp) || "pixabay_stock".equals(curVp)
+                    || "documentary_free".equals(curVp);
+            boolean asksAiVid = lowRaw.contains("wireflow") || lowRaw.contains("kie") || lowRaw.contains("wavespeed")
+                    || lowRaw.contains("piapi") || lowRaw.contains("eachlabs") || lowRaw.contains("minimax")
+                    || lowRaw.contains("hailuo") || lowRaw.contains("302") || lowRaw.contains("luma")
+                    || lowRaw.contains("fal") || lowRaw.contains("replicate") || lowRaw.contains("veo")
+                    || lowRaw.contains("runway") || lowRaw.contains("higgsfield") || lowRaw.contains("kling")
+                    || lowRaw.contains("wan") || lowRaw.contains("ai video") || lowRaw.contains("real video");
+            if (lowRaw.contains("html motion") || lowRaw.contains("waapi")) { prefs.setVideoProvider("html_motion"); }
+            else if (!asksAiVid && !hasVidPref
+                    && !lowRaw.contains("stock") && !lowRaw.contains("pexels") && !lowRaw.contains("pixabay")
+                    && !lowRaw.contains("real video") && !lowRaw.contains("ai art") && !lowRaw.contains("pollinations")) {
+                if ("auto_cascade".equals(curVp)) prefs.setVideoProvider("html_motion");
+            }
+        }
+        if (hasLinkOrMedia) {
+            VideoStyleCloner.rememberChatReference(userMsg, attachedFrames);
+        }
 
         // Fast-path unambiguous instant phone/API/media actions (<50ms without LLM latency)
         if (!hasLinkOrMedia) {
@@ -301,7 +374,9 @@ public class StudioAssistant {
             + "   {\"cmd\":\"set_schedule\",\"enabled\":true,\"hour\":19,\"minute\":30} | {\"cmd\":\"run_autopilot\"}\n"
             + "5. Song / Settings / In-Chat Video Creation:\n"
             + "   {\"cmd\":\"search_song\",\"query\":\"kesariya\"} | {\"cmd\":\"clear_song\"}\n"
-            + "   {\"cmd\":\"set_config\",\"durationSec\":16,\"theme\":4,\"aspect\":0,\"bgm\":2,\"lang\":\"hi\",\"title\":\"...\",\"scenes\":[...]}\n"
+            + "   {\"cmd\":\"set_config\",\"durationSec\":16,\"theme\":4,\"aspect\":0,\"bgm\":2,\"lang\":\"hi\",\"voicePersona\":\"viraj|bunty|laksh|sherpa_piper_rohan|sherpa_kokoro_omega\",\"videoEngine\":\"html_motion|documentary_free|auto_cascade|auto2d_pro\",\"title\":\"...\",\"scenes\":[{\"badge\":\"...\",\"recipe\":\"kinetic_hook_split|phone_hud_orb|dot_matrix_100|progress_ring|node_network|growth_bar_chart|social_follow_cta|warning_hazard|documentary_cut|terminal_code|bento_stagger|metric_counter|hero_spotlight|finale_group\",\"narration\":\"...\",\"subtitle\":\"...\"}]}\n"
+            + "   Built-in Voice Personas: viraj (K24eC7JpUgk8zMtQYrpV), bunty (7b9mYhmnp0y2qSH1FnBL), laksh (nwuvEDGFwpyogO4zlBHp), piper/kokoro offline. Write narrations in smooth continuous voiceover flow (no choppy breaks).\n"
+            + "   NON-REPETITIVE MOTION DIRECTOR RULE: Default videoEngine='html_motion' unless user asks for stock/pexels/photo art. NEVER repeat same script, opening, or recipe sequence twice — mix recipes dynamically!\n"
             + "   {\"cmd\":\"render_chat\"} | {\"cmd\":\"list_queue\"} | {\"cmd\":\"list_vault\"}\n"
             + "Themes: 0=Cartoon, 1=Neon Cyber, 2=Cosmic Sci-Fi, 3=Kinetic, 4=3D Poly Pro, 5=3D Skyline Pro. Aspect: 0=9:16, 1=16:9.\n"
             + "If user asks to create/send a video right now, ALWAYS include set_config (with 4 creative scenes) + render_chat!";

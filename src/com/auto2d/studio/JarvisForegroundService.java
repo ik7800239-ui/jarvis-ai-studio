@@ -111,6 +111,7 @@ public class JarvisForegroundService extends Service {
     public static final String ACTION_TOGGLE_CAMERA_VIDEO = "com.example.jarvis.TOGGLE_CAMERA_VIDEO";
     public static final String ACTION_FLIP_CAMERA_VIDEO = "com.example.jarvis.FLIP_CAMERA_VIDEO";
     public static final String ACTION_STOP_CAMERA_VIDEO = "com.example.jarvis.STOP_CAMERA_VIDEO";
+    public static final String ACTION_SPEAK_EXTERNAL = "com.example.jarvis.SPEAK_EXTERNAL";
 
     private static final String CHANNEL_ID = "jarvis_godmode_channel";
     private static final String BANK_CHANNEL_ID = "jarvis_bank_shield_channel";
@@ -1244,6 +1245,7 @@ public class JarvisForegroundService extends Service {
                 || ACTION_EXIT_BANK_SAFE_MODE.equals(action)
                 || ACTION_RESTORE_OVERLAY_FROM_BANK.equals(action)
                 || ACTION_GAME_START.equals(action)
+                || ACTION_SPEAK_EXTERNAL.equals(action)
                 || (ACTION_TOGGLE_WAKE_WORD.equals(action) && intent.getBooleanExtra("enabled", false));
 
         if (explicitTurnOn) {
@@ -1422,6 +1424,13 @@ public class JarvisForegroundService extends Service {
                         startLiveCall(lastInPhoneCallMode);
                     }
                     OAuthManager.notifyAuthChanged(this);
+                    break;
+                }
+                case ACTION_SPEAK_EXTERNAL: {
+                    String sayTxt = intent.getStringExtra("text");
+                    if (sayTxt != null && !sayTxt.trim().isEmpty()) {
+                        speakHindiOrEn(sayTxt.trim(), "jarvis_tts", TextToSpeech.QUEUE_FLUSH);
+                    }
                     break;
                 }
                 case ACTION_STOP_LIVE_CALL:
@@ -1719,7 +1728,7 @@ public class JarvisForegroundService extends Service {
         ttsPulseActive = false;
 
         activeLiveEngine = "gemini_live";
-        String voice = prefs.getJarvisVoiceName();
+        String voice = prefs.getGeminiPrebuiltVoice();
         String model = prefs.getGeminiLiveModel();
         activeLiveModel = model;
         notifyLiveEngineInfo("gemini_live", model + " • Voice: " + voice);
@@ -2387,6 +2396,15 @@ public class JarvisForegroundService extends Service {
                             args.optString("model", args.optString("model_id", "")).trim(),
                             args.optBoolean("open_ui", false));
                 }
+                case "jarvis_os_mcp_call": {
+                    String method = args.optString("method", "tools/call").trim();
+                    String toolName = args.optString("tool_name", "").trim();
+                    JSONObject tArgs = parseToolArgsObject(args);
+                    if (tArgs.length() == 0 && args.has("arguments") && args.optJSONObject("arguments") != null) {
+                        tArgs = args.optJSONObject("arguments");
+                    }
+                    return callCompanionJarvisOsMcp(this, method, toolName, tArgs);
+                }
                 case "analyze_link": {
                     return MediaLinkAnalyzer.analyzeUrlSmart(args.optString("url", "").trim(), 9000);
                 }
@@ -2798,10 +2816,10 @@ public class JarvisForegroundService extends Service {
             try { tts.stop(); } catch (Exception ignored) {}
         }
 
-        // Primary: Natural Neural HD Voice (Gemini 2.5 Flash HD TTS / ElevenLabs / OpenAI) -> zero robotic sound!
-        boolean hasNeuralKey = !"device_tts".equalsIgnoreCase(prefs.getTtsProvider())
-                && (!prefs.getGeminiKeyPool().isEmpty() || !prefs.getElevenLabsKey().isEmpty() || !prefs.getOpenAiTtsKey().isEmpty());
-        if (hasNeuralKey) {
+        // Primary: Natural Neural HD Voice (ElevenLabs Viraj/Bunty/Laksh -> Zero-Key Edge Neural v2 -> Gemini/OpenAI)
+        boolean allowNeural = !"device_tts".equalsIgnoreCase(prefs.getTtsProvider())
+                && !"android_tts".equalsIgnoreCase(prefs.getTtsProvider());
+        if (allowNeural) {
             ttsExecutor.execute(() -> {
                 if (wakeWordManager != null) wakeWordManager.setTtsSpeaking(true);
                 setReactorState(ArcReactorView.State.SPEAKING);
@@ -4264,6 +4282,22 @@ public class JarvisForegroundService extends Service {
             prefs.setPexelsKey(k);
         } else if ("pixabay".equals(p)) {
             prefs.setPixabayKey(k);
+        } else if ("klipy".equals(p)) {
+            prefs.setKlipyKey(k);
+        } else if ("giphy".equals(p)) {
+            prefs.setGiphyKey(k);
+        } else if ("replicate".equals(p)) {
+            prefs.setReplicateKey(k);
+        } else if ("fal".equals(p)) {
+            prefs.setFalKey(k);
+        } else if ("pollinations".equals(p)) {
+            prefs.setPollinationsKey(k);
+        } else if ("wireflow".equals(p) || "wavespeed".equals(p) || "minimax".equals(p)
+                || "302ai".equals(p) || "piapi".equals(p) || "eachlabs".equals(p)
+                || "kie".equals(p) || "luma".equals(p)) {
+            prefs.setNamedVideoKey(p, k);
+        } else if ("huggingface".equals(p)) {
+            prefs.setHfVideoToken(k);
         }
 
         try {
@@ -4935,6 +4969,54 @@ public class JarvisForegroundService extends Service {
             } catch (Exception e) { return err(e.getMessage()); }
         }
         return toggleCameraVideoInternal(true, false);
+    }
+
+    public static void speakExternal(Context ctx, String text) {
+        if (ctx == null || text == null || text.trim().isEmpty()) return;
+        if (instance != null) {
+            instance.speakHindiOrEn(text.trim(), "jarvis_tts", TextToSpeech.QUEUE_FLUSH);
+            return;
+        }
+        try {
+            Intent svc = new Intent(ctx, JarvisForegroundService.class);
+            svc.setAction(ACTION_SPEAK_EXTERNAL);
+            svc.putExtra("text", text.trim());
+            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(svc);
+            else ctx.startService(svc);
+        } catch (Exception ignored) {}
+    }
+
+    public static JSONObject callCompanionJarvisOsMcp(Context ctx, String method, String toolName, JSONObject args) {
+        try {
+            if (ctx == null) return new JSONObject().put("success", false).put("error", "Null context");
+            PackageManager pm = ctx.getPackageManager();
+            if (pm.resolveContentProvider("com.israil.jarvisos.mcp.provider", 0) == null) {
+                return new JSONObject().put("success", false).put("error", "JarvisOS Companion MCP provider unavailable — install latest JarvisOS APK.");
+            }
+            if (pm.checkSignatures(ctx.getPackageName(), "com.israil.jarvisos") != PackageManager.SIGNATURE_MATCH) {
+                return new JSONObject().put("success", false).put("error", "APK signature mismatch with com.israil.jarvisos");
+            }
+            String m = (method == null || method.trim().isEmpty()) ? "tools/call" : method.trim();
+            JSONObject params = "tools/call".equals(m)
+                    ? new JSONObject().put("name", toolName == null ? "" : toolName).put("arguments", args == null ? new JSONObject() : args)
+                    : (args == null ? new JSONObject() : args);
+            JSONObject rpc = new JSONObject().put("jsonrpc", "2.0").put("id", 1).put("method", m).put("params", params);
+            android.os.Bundle resB = ctx.getContentResolver().call(
+                    Uri.parse("content://com.israil.jarvisos.mcp.provider"),
+                    "mcp_rpc",
+                    rpc.toString(),
+                    null);
+            if (resB == null) {
+                return new JSONObject().put("success", false).put("error", "No MCP response from JarvisOS");
+            }
+            String jsonStr = resB.getString("json", "{}");
+            JSONObject parsed = jsonStr.trim().startsWith("{") ? new JSONObject(jsonStr) : new JSONObject().put("raw", jsonStr);
+            parsed.put("success", resB.getBoolean("ok", true) && !parsed.has("error"));
+            return parsed;
+        } catch (Exception e) {
+            try { return new JSONObject().put("success", false).put("error", String.valueOf(e.getMessage())); }
+            catch (Exception ignored) { return new JSONObject(); }
+        }
     }
 
     public static JSONObject executeAssistantDeviceCmd(Context ctx, String action, JSONObject args) {
